@@ -1,9 +1,9 @@
 @echo off
-rem Gera "Luzes do teclado.exe" na pasta de cima. Com um nome depois do comando, gera com esse nome.
+rem Gera "Teclume K500-B61.exe" na pasta de cima. Com um nome depois do comando, gera com esse nome.
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
 cd /d "%~dp0"
 set "SAIDA=%~1"
-if "%SAIDA%"=="" set "SAIDA=..\Luzes do teclado.exe"
+if "%SAIDA%"=="" set "SAIDA=..\Teclume K500-B61.exe"
 set "OBJ=%TEMP%\luzes-obj"
 if not exist "%OBJ%" mkdir "%OBJ%"
 rc /nologo /fo"%OBJ%\luzes.res" tela\luzes.rc || exit /b 1

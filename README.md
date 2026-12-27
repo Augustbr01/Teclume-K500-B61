@@ -1,6 +1,6 @@
-# Luzes do teclado
+# Teclume K500-B61
 
-Programa grátis para Windows que controla as luzes do teclado **Machenike K500-B61** ao vivo e troca a função das teclas.
+Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para Windows que controla as luzes ao vivo e troca a função das teclas.
 
 ![Página de efeitos, com o teclado desenhado e as luzes ao vivo](docs/efeitos.png)
 
@@ -34,7 +34,7 @@ Programa grátis para Windows que controla as luzes do teclado **Machenike K500-
 
 1. Baixe o arquivo `.zip` mais novo em [Releases](../../releases).
 2. Extraia em uma pasta sua, como Documentos. Os ajustes ficam nessa mesma pasta.
-3. Feche o programa oficial do teclado e abra `Luzes do teclado.exe`.
+3. Feche o programa oficial do teclado e abra `Teclume K500-B61.exe`.
 4. Confirme o modelo do teclado.
 
 O programa não tem assinatura digital, então o Windows pode mostrar um alerta ao abrir. Baixe só daqui. Se preferir não confiar no arquivo pronto, compile você mesmo.
@@ -66,7 +66,7 @@ Precisa do Visual Studio Build Tools 2022 com C++. No PowerShell:
 & ".\codigo\compilar.bat"
 ```
 
-O resultado é `Luzes do teclado.exe`, nesta pasta.
+O resultado é `Teclume K500-B61.exe`, nesta pasta.
 
 ### Pastas do código
 

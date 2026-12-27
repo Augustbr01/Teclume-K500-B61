@@ -1,6 +1,8 @@
-// Luzes do teclado: janela, ícone perto do relógio, atalhos e modos de conferência.
+// Teclume K500-B61: janela, ícone perto do relógio, atalhos e modos de conferência.
 #include "conferir.h"
 #include "entrada/digitacao.h"
+#include "nucleo/nome.h"
+#include "saida/inicio.h"
 #include "tela/cola.h"
 #include "tela/paginas.h"
 #include <commdlg.h>
@@ -15,7 +17,7 @@ constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP
 constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
 enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, MICROFONE_, BRILHO_ = 100, MODO_ = 300 };
 enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS };
-constexpr const wchar_t* CLASSE = L"LuzesDoTeclado";
+constexpr const wchar_t* CLASSE = L"Teclume";
 
 std::unique_ptr<Motor> motor;
 std::unique_ptr<Gancho> gancho;
@@ -42,11 +44,11 @@ void mostrarEstado(HWND j, bool novo = false) {
     icone.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; icone.uCallbackMessage = AVISO_ICONE;
     icone.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(e == Estado::Funcionando ? 1 : 2), IMAGE_ICON,
                                                 GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-    wcscpy_s(icone.szTip, e == Estado::Funcionando ? L"Luzes do teclado"
-        : e == Estado::SemTeclado ? L"Luzes do teclado: teclado não encontrado"
-        : e == Estado::SemConfirmar ? L"Luzes do teclado: abra e confirme o modelo do teclado"
-        : e == Estado::ProgramaOficialAberto ? L"Luzes do teclado: em pausa, feche o programa oficial"
-        : L"Luzes do teclado: desligado");
+    wcscpy_s(icone.szTip, (NOME + std::wstring(e == Estado::Funcionando ? L""
+        : e == Estado::SemTeclado ? L": teclado não encontrado"
+        : e == Estado::SemConfirmar ? L": abra e confirme o modelo do teclado"
+        : e == Estado::ProgramaOficialAberto ? L": em pausa, feche o programa oficial"
+        : L": luzes desligadas")).c_str());
     if (novo || !Shell_NotifyIconW(NIM_MODIFY, &icone)) Shell_NotifyIconW(NIM_ADD, &icone);
 }
 
@@ -264,11 +266,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     const bool escondido = __argc > 1 && !wcscmp(__wargv[1], L"--bandeja");
 
-    CreateMutexW(nullptr, TRUE, L"Local\\LuzesDoTecladoK500");
+    CreateMutexW(nullptr, TRUE, L"Local\\Teclume");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {  // já está aberto: só mostra a janela dele
         if (HWND outra = FindWindowW(CLASSE, nullptr)) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(outra, MOSTRAR, 0, 0); }
         return 0;
     }
+    inicioDoNomeAntigo();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     motor = std::make_unique<Motor>(lerAjustes(), true);
     gancho = std::make_unique<Gancho>(true,
@@ -288,7 +291,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     c.lpfnWndProc = mensagens; c.hInstance = inst; c.lpszClassName = CLASSE; c.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     RegisterClassW(&c);
     barraRecriada = RegisterWindowMessageW(L"TaskbarCreated");
-    HWND j = CreateWindowExW(0, CLASSE, L"Luzes do teclado", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1160, 820, nullptr, nullptr, inst, nullptr);
+    HWND j = CreateWindowExW(0, CLASSE, NOME, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1160, 820, nullptr, nullptr, inst, nullptr);
     if (!j) return 1;
     janela = j;
     cola = std::make_unique<Cola>();

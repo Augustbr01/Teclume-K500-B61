@@ -115,7 +115,7 @@ Cola::~Cola() {
 
 bool Cola::criar(HINSTANCE inst) {
     WNDCLASSW c{};
-    c.lpfnWndProc = mensagens; c.hInstance = inst; c.lpszClassName = L"LuzesDoTecladoCola";
+    c.lpfnWndProc = mensagens; c.hInstance = inst; c.lpszClassName = L"TeclumeCola";
     RegisterClassW(&c);
     j_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, c.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
     if (!j_ || !p_.iniciar()) return false;

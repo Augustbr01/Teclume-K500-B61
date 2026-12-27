@@ -1,4 +1,5 @@
 #include "motor.h"
+#include "nucleo/nome.h"
 #include "entrada/captura.h"
 #include "entrada/computador.h"
 #include "entrada/digitacao.h"
@@ -105,7 +106,7 @@ void Motor::laco() {
             if (oficialCada.hora()) oficial = Computador::programaOficialAberto();
             if (programaCada.hora()) {
                 programa = Computador::programaEmUso();
-                const bool serve = !programa.empty() && _wcsicmp(programa.c_str(), L"explorer.exe") && programa.find(L"Luzes") != 0;
+                const bool serve = !programa.empty() && _wcsicmp(programa.c_str(), L"explorer.exe") && !estePrograma(programa);
                 if (serve && (recentes.empty() || recentes[0] != programa)) {
                     std::erase(recentes, programa);
                     recentes.insert(recentes.begin(), programa);

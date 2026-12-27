@@ -128,7 +128,7 @@ void Paginas::lateral(float A) {
     p_.caixa({ 0, 0, 220, A }, 0x111318);
     constexpr uint32_t MARCA[] = { 0xFF5470, 0xFFB13D, 0x3DDC97, 0x4F9DFF };
     for (int i = 0; i < 4; i++) p_.caixa({ 22.f + (i % 2) * 13, 24.f + (i / 2) * 13, 11, 11 }, MARCA[i], 3.5f);
-    p_.texto(L"Meu teclado", { 58, 19, 150, 22 }, 17, TEXTO, 700);
+    p_.texto(L"Teclume", { 58, 19, 150, 22 }, 17, TEXTO, 700);
     p_.texto(L"K500-B61", { 58, 38, 140, 16 }, 11.5f, FRACO);
 
     float y = 74;

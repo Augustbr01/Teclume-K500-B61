@@ -1,4 +1,5 @@
 #include "saida/sons.h"
+#include "nucleo/nome.h"
 #include "entrada/computador.h"
 #include <audiopolicy.h>
 #include <functiondiscoverykeys_devpkey.h>
@@ -27,7 +28,7 @@ std::wstring programaDe(DWORD pid) {
     return s.substr(s.find_last_of(L'\\') + 1);
 }
 // Peças do próprio som do Windows e do SteelSeries: mexer nelas mudaria o volume de tudo.
-bool deSistema(const std::wstring& p) { return p.empty() || !_wcsicmp(p.c_str(), L"audiodg.exe") || !_wcsnicmp(p.c_str(), L"SteelSeries", 11) || !_wcsnicmp(p.c_str(), L"Luzes do teclado", 16); }
+bool deSistema(const std::wstring& p) { return p.empty() || !_wcsicmp(p.c_str(), L"audiodg.exe") || !_wcsnicmp(p.c_str(), L"SteelSeries", 11) || estePrograma(p); }
 
 // Passa por cada som aberto, em todas as saídas ligadas: um programa pode estar em mais de uma.
 void cadaSom(const std::function<void(const std::wstring&, ISimpleAudioVolume*, bool tocando)>& f) {
