@@ -38,6 +38,8 @@ public:
     void bloqueado(bool sim) { bloqueado_ = sim; }
     void realce(int camada, const std::array<bool, N_TECLAS>& usadas) { std::scoped_lock t(trava_); if (camada) realceTeclas_ = usadas; realceCamada_ = camada; }
     void nivel(float v) { std::scoped_lock t(trava_); nivelPedido_ = v; }  // o volume de um programa, na fileira dos números
+    void onda(uint32_t cor) { std::scoped_lock t(trava_); ondaPedida_ = static_cast<int>(cor); }  // a cor do perfil passa uma vez pelo teclado
+    void olharCapa() { capaVista_ = GetTickCount64(); }  // a janela está mostrando as cores da música
     void teclasDoMicrofone(const std::array<bool, N_TECLAS>& t) { std::scoped_lock s(trava_); doMicrofone_ = t; }
     void foco(int minutos) { std::scoped_lock t(trava_); focoPedido_ = minutos; }  // 0 = parar
 
@@ -48,10 +50,11 @@ private:
     Ajustes ajustes_;
     Retrato retrato_;
     std::vector<int> toques_;
-    int focoPedido_ = -1, realceCamada_ = 0;
+    int focoPedido_ = -1, realceCamada_ = 0, ondaPedida_ = -1;
     std::array<bool, N_TECLAS> realceTeclas_{}, doMicrofone_{};
     float nivelPedido_ = -1;
     std::atomic<bool> remirar_{ false }, caps_{ false }, bloqueado_{ false };
+    std::atomic<ULONGLONG> capaVista_{ 0 };
     HANDLE sair_ = nullptr;
     std::thread thread_;
 };

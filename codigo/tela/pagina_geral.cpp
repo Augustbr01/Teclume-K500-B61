@@ -109,12 +109,12 @@ void Paginas::ajustes(Caixa c) {
     p_.texto(L"Atalhos", { x, y, 300, 22 }, 17, TEXTO, 700);
     constexpr std::pair<const wchar_t*, const wchar_t*> ATALHOS[] = {
         { L"Ctrl + Alt + Shift + L", L"Liga e desliga as luzes" }, { L"Ctrl + Alt + Shift + M", L"Próximo efeito" }, { L"Ctrl + Alt + Shift + P", L"Próximas cores" },
-        { L"Ctrl + Alt + Shift + S", L"Me surpreenda" }, { L"Ctrl + Alt + Shift + K", L"Liga e desliga as trocas de tecla" }, { L"Esc cinco vezes", L"Emergência: desliga as trocas" } };
-    for (int i = 0; i < 6; i++) {
-        const float ly = y + 32 + i * 27.f;
-        p_.caixa({ x, ly, 158, 22 }, RELEVO, 6);
-        p_.texto(ATALHOS[i].first, { x, ly, 158, 22 }, 12, 0xBFC4D0, 600, Lado::Meio);
-        p_.texto(ATALHOS[i].second, { x + 172, ly, 250, 22 }, 13, TEXTO);
+        { L"Ctrl + Alt + Shift + S", L"Me surpreenda" }, { L"Ctrl + Alt + Shift + K", L"Liga e desliga as trocas de tecla" }, { L"Ctrl + Alt + Shift + 1 a 8", L"Escolhe o perfil" }, { L"Esc cinco vezes", L"Emergência: desliga as trocas" } };
+    for (int i = 0; i < 7; i++) {
+        const float ly = y + 30 + i * 24.f;
+        p_.caixa({ x, ly, 176, 21 }, RELEVO, 6);
+        p_.texto(ATALHOS[i].first, { x, ly, 176, 21 }, 12, 0xBFC4D0, 600, Lado::Meio);
+        p_.texto(ATALHOS[i].second, { x + 188, ly, 236, 21 }, 13, TEXTO);
     }
     x = baixo.x + baixo.w * .56f;
     const float wp = baixo.x + baixo.w - 20 - x;

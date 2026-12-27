@@ -1,8 +1,10 @@
 // Tudo o que dá para escolher no programa. "Visual" é o que pode mudar de um programa para outro.
 #pragma once
+#include "nucleo/cor.h"
 #include "nucleo/teclas.h"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -32,6 +34,8 @@ struct PorTecla {
     bool operator==(const PorTecla&) const = default;
 };
 constexpr uint32_t CORES_CAMADA[] = { 0xFFFFFF, 0x3DDC97, 0xFFA020, 0xFF5AA0 };  // das camadas de teclas
+Tons tonsDe(const Visual& v, const Tons& capa);  // as cores escolhidas para o efeito
+
 struct Regra { std::wstring programa; Visual visual; bool operator==(const Regra&) const = default; };
 
 constexpr int NAO_PERGUNTADO = 0, E_K500 = 1, OUTRO_TECLADO = 2;
@@ -53,8 +57,21 @@ struct Ajustes {
     bool noite = false;                 // das 23h às 7h
     int brilhoNoite = 30;
     int idioma = 0;                     // 0 = o do Windows; os outros em idioma.h
+    int perfil = 0;                     // de qual perfil são as luzes daqui; 0 = arquivo de antes dos perfis
     bool operator==(const Ajustes&) const = default;
 };
 
 Ajustes lerAjustes();
 void salvarAjustes(const Ajustes&);
+
+// A parte que muda de um perfil para outro. O resto dos ajustes vale para todos.
+void passarLuzes(const Ajustes& de, Ajustes& para);
+std::vector<std::pair<std::wstring, std::wstring>> escreverLuzes(const Ajustes& a);           // nome e valor de cada campo, sem as regras
+void lerLuzes(const std::function<std::wstring(const std::wstring&)>& valor, Ajustes& a);     // campo vazio volta ao de fábrica
+std::wstring escreverRegra(const Regra& r);
+bool lerRegra(const std::wstring& texto, Ajustes& a);
+
+std::wstring arquivoAoLado(const wchar_t* nome);  // na pasta do programa
+std::string lerArquivo(const std::wstring& caminho);
+bool trocarArquivo(const std::wstring& caminho, const std::string& texto);  // escreve ao lado e só depois troca: uma queda de luz não perde nada
+inline std::wstring pastaDeTeste;                 // só nas conferências: outra pasta, para não tocar nos ajustes de verdade

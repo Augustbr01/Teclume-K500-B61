@@ -16,8 +16,8 @@
 namespace {
 constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6, COMBINACAO = WM_APP + 7;
 constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
-enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, MICROFONE_, BRILHO_ = 100, MODO_ = 300 };
-enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS };
+enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, MICROFONE_, BRILHO_ = 100, MODO_ = 300, PERFIL_ = 500 };
+enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS, A_PERFIL };  // A_PERFIL + i: o perfil dessa posição
 constexpr const wchar_t* CLASSE = L"Teclume";
 
 std::unique_ptr<Motor> motor;
@@ -66,7 +66,13 @@ template <class F> void trocar(F f) {
     salvarAjustes(a);
 }
 
+void irParaPerfil(int id) {  // 0 = o próximo
+    paginas->usarPerfil(id);
+    if (cola && paginas->mapa().cola) cola->perfil(paginas->perfilEmUso(), paginas->mapa().colaLugar);
+}
+
 void comandoLuz(int qual) {
+    if (qual >= acao::PEDE_PERFIL) { irParaPerfil(qual - acao::PEDE_PERFIL); return; }
     switch (qual) {
     case acao::LIGA_LUZ: trocar([](Ajustes& a) { a.ligado = !a.ligado; }); break;
     case acao::PROXIMO_MODO: trocar([](Ajustes& a) { escolherModo(a, (a.visual.modo + 1) % N_MODOS); }); break;
@@ -81,7 +87,13 @@ void comandoLuz(int qual) {
 void abrirMenu(HWND j) {
     const Ajustes a = motor->ajustes();
     const auto marca = [](bool m) -> UINT { return MF_STRING | (m ? MF_CHECKED : MF_UNCHECKED); };
-    HMENU menu = CreatePopupMenu(), brilho = CreatePopupMenu(), modo = CreatePopupMenu();
+    HMENU menu = CreatePopupMenu(), brilho = CreatePopupMenu(), modo = CreatePopupMenu(), perfil = CreatePopupMenu();
+    const Conjuntos& perfis = paginas->conjuntos();
+    for (int p = 0; p < static_cast<int>(perfis.lista.size()); p++) {
+        std::wstring n = naTela(nomeConjunto(perfis.lista[p]));
+        for (size_t e = 0; (e = n.find(L'&', e)) != std::wstring::npos; e += 2) n.insert(e, 1, L'&');  // sozinho, o Windows entende como atalho
+        AppendMenuW(perfil, marca(p == perfis.atual), PERFIL_ + p, n.c_str());
+    }
     for (int b : { 100, 75, 50, 25, 10 }) AppendMenuW(brilho, marca(a.brilho == b), BRILHO_ + b, (std::to_wstring(b) + L"%").c_str());
     for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca(a.visual.modo == m), MODO_ + m, tr(MODOS[m].nome).c_str());
     AppendMenuW(menu, MF_STRING, ABRIR, tr(L"Abrir a janela").c_str());
@@ -91,6 +103,7 @@ void abrirMenu(HWND j) {
     const int mudo = motor->retrato().microfoneMudo;
     AppendMenuW(menu, marca(mudo == 1) | (mudo < 0 ? MF_GRAYED : 0), MICROFONE_, tr(L"Microfone mudo").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(perfil), tr(L"Perfil").c_str());
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), tr(L"Efeito").c_str());
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), tr(L"Brilho das luzes").c_str());
     AppendMenuW(menu, MF_STRING, SURPRESA, tr(L"Me surpreenda").c_str());
@@ -109,6 +122,7 @@ void abrirMenu(HWND j) {
     else if (i == MICROFONE_) gancho->executor.pedir({ acao::SOM, acao::MIC_ALTERNA }, true);
     else if (i == SURPRESA) comandoLuz(acao::SURPRESA);
     else if (i == FOCO) comandoLuz(acao::FOCO);
+    else if (i >= PERFIL_) { if (i - PERFIL_ < perfis.lista.size()) irParaPerfil(perfis.lista[i - PERFIL_].id); }
     else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_)); });
     else if (i > BRILHO_) trocar([&](Ajustes& x) { x.brilho = static_cast<int>(i - BRILHO_); });
 }
@@ -174,7 +188,8 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
         break;
     case TROCADA: if (escutando) toque(static_cast<int>(w), l != 0); return 0;
     case WM_HOTKEY:
-        if (w == A_TECLAS) paginas->ligarTeclas(!paginas->teclasLigadas());
+        if (w >= A_PERFIL) { if (const auto& todos = paginas->conjuntos().lista; w - A_PERFIL < todos.size()) irParaPerfil(todos[w - A_PERFIL].id); }
+        else if (w == A_TECLAS) paginas->ligarTeclas(!paginas->teclasLigadas());
         else comandoLuz(w == A_LIGAR ? acao::LIGA_LUZ : w == A_MODO ? acao::PROXIMO_MODO : w == A_PALETA ? acao::PROXIMA_PALETA : acao::SURPRESA);
         return 0;
     case WM_WTSSESSION_CHANGE:
@@ -257,6 +272,7 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (__argc > 2 && !wcscmp(__wargv[1], L"--conferir")) return conferir(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--teclas")) return conferirTeclas(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--perfis")) return conferirPerfis(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--som")) return conferirSom(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--cola")) return fotografarCola(__wargv[2], __argc > 3 ? _wtoi(__wargv[3]) : 1);
@@ -315,6 +331,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     WTSRegisterSessionNotification(j, NOTIFY_FOR_THIS_SESSION);
     int n = A_LIGAR;
     for (UINT t : { 'L', 'M', 'P', 'S', 'K' }) RegisterHotKey(j, n++, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, t);
+    for (UINT i = 0; i < MAX_CONJUNTOS; i++) RegisterHotKey(j, A_PERFIL + i, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, '1' + i);
     if (!escondido) mostrarJanela(j);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }

@@ -2,7 +2,7 @@
 
 **Português** | [English](README.en.md)
 
-Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para Windows que controla as luzes ao vivo e troca a função das teclas. Funciona em português, inglês e espanhol.
+Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para Windows que controla as luzes ao vivo, troca a função das teclas e guarda tudo em perfis. Funciona em português, inglês e espanhol.
 
 ![Página de efeitos, com o teclado desenhado e as luzes ao vivo](docs/efeitos.png)
 
@@ -17,6 +17,7 @@ Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para W
 
 **Luzes**
 - 16 efeitos: copiar a tela, acompanhar a música, cores do álbum, uso do PC, fogo, chuva, aurora e outros
+- As cores da capa do álbum que está tocando em qualquer efeito com paleta
 - Reações quando você digita, e uma luz própria para cada tecla
 - Barra de volume e tempo de foco na fileira de números
 - Luzes diferentes para cada programa
@@ -27,6 +28,12 @@ Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para W
 - Atalhos, textos prontos, macros, abrir sites e programas
 - Volume de um programa só e botão de microfone
 - Uma cola na tela, que mostra o que cada tecla faz enquanto a combinação está ativa
+
+**Perfis**
+- Até 8 perfis, cada um com o próprio efeito, luz de cada tecla, trocas de tecla e macros
+- Troca pelo menu, por uma tecla, pelo ícone perto do relógio ou com Ctrl + Alt + Shift + 1 a 8
+
+![Página de perfis](docs/perfis.png)
 
 ![Modelos prontos de teclas](docs/modelos.png)
 
@@ -53,7 +60,7 @@ As trocas de tecla começam desligadas. Fechar a janela deixa o programa perto d
 - **A tecla FN não pode ser trocada**, porque o teclado não avisa o Windows quando ela é apertada.
 - **Jogos online:** macros e trocas de tecla podem ser proibidas. Confira as regras antes.
 - **Microfone:** o botão corta o microfone no Windows, para todos os programas. No modo "Segurar para falar", ele continua mudo depois de fechar o programa.
-- **Textos prontos** ficam salvos sem proteção em `teclas.txt`. Não guarde senhas neles.
+- **Textos prontos** ficam salvos sem proteção em `teclas.txt` e `perfis.txt`. Não guarde senhas neles.
 
 ## Segurança e privacidade
 
@@ -77,11 +84,11 @@ O resultado é `Teclume K500-B61.exe`, nesta pasta.
 - `nucleo`: cores, efeitos (no código, "modos"), ajustes e idiomas
 - `entrada`: tela, som, capa do álbum, teclas e uso do PC
 - `saida`: envio das cores ao teclado, volume dos programas, microfone e início com o Windows
-- `mapeador`: troca de teclas, combinações (no código, "camadas") e macros
+- `mapeador`: troca de teclas, combinações (no código, "camadas"), macros e perfis (no código, "conjuntos")
 - `tela`: janela, controles e a cola na tela
-- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
+- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--perfis`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
 
-Em `--foto`, as páginas são numeradas na ordem do menu, de 0 a 7. `menor` usa o tamanho mínimo da janela, `pergunta` mostra a primeira abertura, e `en` ou `es` troca o idioma.
+Em `--foto`, as páginas vão de 0 a 8: a ordem do menu, com Perfis por último. `perfis3` põe três perfis de exemplo, `menor` usa o tamanho mínimo da janela, `pergunta` mostra a primeira abertura, e `en` ou `es` troca o idioma.
 
 ### Se for mudar o código
 

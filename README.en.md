@@ -2,7 +2,7 @@
 
 [Português](README.md) | **English**
 
-Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that controls the lights live and changes what the keys do. The app itself is available in English, Portuguese and Spanish.
+Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that controls the lights live, changes what the keys do and keeps it all in profiles. The app itself is available in English, Portuguese and Spanish.
 
 ![Effects page, with the keyboard drawn and its lights live](docs/en/effects.png)
 
@@ -17,6 +17,7 @@ Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that
 
 **Lights**
 - 16 effects: copy the screen, follow the music, album colors, PC usage, fire, rain, aurora and more
+- The cover colors of the album that is playing, in any effect with a palette
 - Reactions when you type, and a separate light for each key
 - Volume bar and focus timer on the number row
 - Different lights for each program
@@ -27,6 +28,12 @@ Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that
 - Shortcuts, saved texts, macros, opening sites and programs
 - Volume of a single program and a microphone button
 - An on-screen guide that shows what each key does while a combo is active
+
+**Profiles**
+- Up to 8 profiles, each with its own effect, per-key lights, remapped keys and macros
+- Switch from the menu, with a key, from the icon next to the clock or with Ctrl + Alt + Shift + 1 to 8
+
+![Profiles page](docs/en/profiles.png)
 
 ![Key presets](docs/en/presets.png)
 
@@ -53,7 +60,7 @@ Key remapping starts turned off. Closing the window leaves the app next to the c
 - **The FN key cannot be changed**, because the keyboard does not tell Windows when it is pressed.
 - **Online games:** macros and key remapping may be forbidden. Check the rules first.
 - **Microphone:** the button mutes the microphone in Windows, for every program. In "Push to talk" mode, it stays muted after you close the app.
-- **Saved texts** are kept unprotected in `teclas.txt`. Do not put passwords in them.
+- **Saved texts** are kept unprotected in `teclas.txt` and `perfis.txt`. Do not put passwords in them.
 
 ## Safety and privacy
 
@@ -79,9 +86,9 @@ The code and its comments are in Portuguese.
 - `nucleo`: colors, effects ("modos" in the code), settings and languages
 - `entrada`: screen, sound, album cover, keys and PC usage
 - `saida`: sending colors to the keyboard, program volume, microphone and startup with Windows
-- `mapeador`: key remapping, combos ("camadas" in the code) and macros
+- `mapeador`: key remapping, combos ("camadas" in the code), macros and profiles ("conjuntos" in the code)
 - `tela`: window, controls and the on-screen guide
-- `conferir*.cpp`: checks that run without opening the window (`--conferir`, `--teclas`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
+- `conferir*.cpp`: checks that run without opening the window (`--conferir`, `--teclas`, `--perfis`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
 
 ### If you change the code
 

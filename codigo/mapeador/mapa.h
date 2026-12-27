@@ -17,7 +17,8 @@ public:
     bool evento(int tecla, bool desce, double t);  // verdadeiro: a tecla original não segue adiante
     void passar(double t);
     double proximo() const;                        // quando chamar passar() de novo
-    void soltarTudo();
+    void soltarTudo(bool esquecerDedos = true);    // sem esquecer: quem está apertado só volta a valer no próximo toque
+    int dono() const { return m_ ? m_->dono : 0; }
     int camada() const;
     bool travada() const { return seguras_.empty() && travada_; }
     int perfil() const { return static_cast<int>(perfil_); }

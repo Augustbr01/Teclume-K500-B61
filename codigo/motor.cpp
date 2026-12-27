@@ -25,12 +25,6 @@ void barra(Luzes& l, float valor, Luz cheia, Luz vazia, float forca) {
         l[NUMEROS + i] = misturar(l[NUMEROS + i], misturar(vazia, cheia, b), forca);
     }
 }
-Tons paletaDe(const Visual& v) {
-    Tons t;
-    if (v.paleta == minhasCores()) for (int c : v.minhas) t.push_back(deHex(c));
-    else for (uint32_t c : paletas()[v.paleta].cores) t.push_back(deHex(c));
-    return t;
-}
 }
 
 void Motor::comecar() {
@@ -55,6 +49,7 @@ void Motor::laco() {
         Espelho espelho;
         Ouvido ouvido;
         Album album;
+        Tons capa;
         Computador pc;
         OlhoNoMicrofone microfone;
         std::vector<Efeitos> efeitos(N_MODOS);  // um por modo: teclas diferentes podem seguir modos diferentes
@@ -70,8 +65,8 @@ void Motor::laco() {
         int modoAntes = -1, errosSeguidos = 0, envios = 0, erros = 0;
         double msEnvios = 0;
         int microfoneMudo = -1;
-        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, nivel = 0, nivelMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0;
-        uint32_t realceCor = 0;
+        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, nivel = 0, nivelMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0, onda = -1;
+        uint32_t realceCor = 0, ondaCor = 0;
         auto antes = Relogio::now(), ultimoEnvio = antes - std::chrono::hours(1);
 
         HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -101,6 +96,7 @@ void Motor::laco() {
                 daCamada = realceTeclas_;
                 doMicrofone = doMicrofone_;
                 if (nivelPedido_ >= 0) { nivel = nivelPedido_; nivelMostra = 1.6f; nivelPedido_ = -1; }
+                if (ondaPedida_ >= 0) { ondaCor = static_cast<uint32_t>(ondaPedida_); onda = 0; ondaPedida_ = -1; }
                 if (focoPedido_ >= 0) { focoTotal = focoPedido_ * 60.f; foco = focoPedido_ ? 0.f : -1.f; focoPedido_ = -1; }
             }
             if (oficialCada.hora()) oficial = Computador::programaOficialAberto();
@@ -123,7 +119,9 @@ void Motor::laco() {
             for (const PorTecla& t : aj.teclas) if (t.efeito >= DE_MODO) usa[t.efeito - DE_MODO] = true;
             ouvido.saida(aj.saidaSom);
             ouvido.ligar(ativo && (usa[MUSICA] || usa[ALBUM]));
-            album.ligar(ativo && usa[ALBUM]);
+            bool usaCapa = usa[ALBUM];
+            for (int m = 0; m < N_MODOS; m++) usaCapa |= usa[m] && (m == v.modo ? v.paleta : aj.paletaDoModo[m]) == coresDoAlbum();
+            album.ligar((ativo && usaCapa) || GetTickCount64() - capaVista_ < 1500);
             const bool remirar = remirar_.exchange(false);
             if (ativo && (usa[TELA] || usa[AMBIENTE])) {
                 if (!captura.pronta() && telaCada.hora()) captura.iniciar();
@@ -137,8 +135,9 @@ void Motor::laco() {
             chegar(maquinaSuave.memoria, maquina.memoria); chegar(maquinaSuave.calor, maquina.calor);
 
             Faixa faixaAtual = album.agora();
-            if (faixaAtual.cores.empty()) faixaAtual.cores = { deHex(0x8A2CFF), deHex(0x10D8FF) };
-            const Tons paleta = paletaDe(v);
+            seguirCapa(capa, faixaAtual.cores, dt);
+            faixaAtual.cores = capaOuPadrao(faixaAtual.cores);
+            const Tons paleta = tonsDe(v, capa);
             const Som som = ouvido.agora();
 
             if (v.modo != modoAntes) { antigas = luzes; mistura = 0; modoAntes = v.modo; }
@@ -148,8 +147,8 @@ void Motor::laco() {
                 Visual vm = v;
                 vm.modo = m;
                 if (m != v.modo) vm.paleta = aj.paletaDoModo[m];
-                const Tons cores = paletaDe(vm);
-                efeitos[m].desenhar({ dt, vm, cores, faixaAtual.cores, tela, som, maquinaSuave, aj.desenho }, porModo[m]);
+                const Tons cores = tonsDe(vm, capa);
+                efeitos[m].desenhar({ dt, vm, cores, capa, tela, som, maquinaSuave, aj.desenho }, porModo[m]);
             }
             const Luzes& novas = porModo[v.modo];
             mistura = std::min(1.f, mistura + dt / .45f);
@@ -174,6 +173,13 @@ void Motor::laco() {
                 if (foco < focoTotal) barra(saida, foco / focoTotal, deHex(0x30FF80), { .02f, .02f, .03f }, .9f);
                 else if (foco < focoTotal + 6) { const float b = .5f + .5f * std::sin(foco * 9); for (Luz& l : saida) l = misturar(l, deHex(0x30FF80), b); }
                 else foco = -1;
+            }
+            if (onda >= 0) {
+                onda = onda > 1.6f ? -1 : onda + dt / .45f;
+                for (size_t i = 0; i < N_TECLAS && onda >= 0; i++) {
+                    const float passou = onda - (TECLAS[i].x0 - ESQUERDA) / (DIREITA - ESQUERDA);
+                    if (passou > 0) saida[i] = misturar(saida[i], deHex(ondaCor), prender(1 - passou / .6f));
+                }
             }
             // Com uma camada de teclas ativa, acendem só as teclas que ela usa.
             if (camada) realceCor = CORES_CAMADA[camada];

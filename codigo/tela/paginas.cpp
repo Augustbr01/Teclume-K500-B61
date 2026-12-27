@@ -51,7 +51,11 @@ std::wstring nomeTecla(int k, bool longo) {
 
 bool Paginas::iniciar() {
     for (int i : { 16, 17, 29, 29, 29, 30, 31, 32, 35, 36, 45, 47, 56, 56, 56, 56 }) for (int n = 0; n < 2; n++) (*minis_)[CALOR].efeitos.apertou(i);
-    if (guardar_) mapa_ = abrirMapa();
+    Ajustes a = motor_.ajustes();
+    if (guardar_) { mapa_ = abrirMapa(); conjuntos_ = abrirConjuntos(a, mapa_); }
+    else { conjuntos_.lista.emplace_back(); conjuntos_.lista[0].nome = tr(L"Principal"); a.perfil = mapa_.dono = 1; }
+    motor_.mudar(a);
+    lembrarNomes(conjuntos_);
     gancho_.mudar(mapa_);
     return p_.iniciar();
 }
@@ -61,10 +65,12 @@ void Paginas::guardarJa() {
     semMudar_ = -1;
     if (semMudarMapa_ >= 0 && guardar_) guardarMapa(mapa_);
     semMudarMapa_ = -1;
+    if (semMudarPerfis_ >= 0) { recolherPerfil(); gravarPerfis(); }
 }
 
 std::wstring Paginas::resumo(const Visual& v) const {
-    return tr(MODOS[v.modo].nome) + (MODOS[v.modo].paleta ? L" · " + tr(paletas()[v.paleta].nome) : L"");
+    const std::wstring efeito = tr(MODOS[v.modo].nome), cores = tr(paletas()[v.paleta].nome);
+    return !MODOS[v.modo].paleta || cores == efeito ? efeito : efeito + L" · " + cores;
 }
 
 void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e, float dt) {
@@ -114,6 +120,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     else if (pagina == PRONTOS) verProntas(resto);
     else if (pagina == MACROS) verMacros(resto);
     else if (pagina == PROGRAMAS) programas(resto);
+    else if (pagina == PERFIS) perfis(resto);
     else ajustes(resto);
     if (janelinha) { ui_.trocar(e); abrirJanelinha(L, A); }
     sons_.ligar(querSons_);
@@ -122,6 +129,8 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     if (!(a_ == antes)) { motor_.mudar(a_); semMudar_ = 0; }
     else if (semMudar_ >= 0 && (semMudar_ += dt) > .6f) guardarJa();
     if (semMudarMapa_ >= 0 && (semMudarMapa_ += dt) > .8f) guardarJa();
+    if (semMudarPerfis_ >= 0 && (semMudarPerfis_ += dt) > .8f) guardarJa();
+    if (depois_) std::exchange(depois_, {})();
 }
 
 // O menu: três grupos, cada função a um clique. A chave de cada grupo liga e desliga tudo o que está nele.
@@ -132,7 +141,8 @@ void Paginas::lateral(float A) {
     p_.texto(L"Teclume", { 58, 19, 150, 22 }, 17, TEXTO, 700);
     p_.texto(L"K500-B61", { 58, 38, 140, 16 }, 11.5f, FRACO);
 
-    float y = 74;
+    seletorDePerfil({ 12, 66, 196, 46 });
+    float y = 122;
     const auto grupo = [&](const wchar_t* n) { p_.texto(n, { 22, y, 130, 30 }, 12, 0xBFC4D0, 700); y += 32; };
     const auto item = [&](int i, const wchar_t* n, wchar_t icone, bool vale) {
         const Caixa b{ 12, y, 196, 36 };
@@ -159,6 +169,7 @@ void Paginas::lateral(float A) {
     item(MACROS, L"Macros", 0xE7C8, mapa_.ligado);
     y += 14;
     grupo(L"GERAL");
+    item(PERFIS, L"Perfis", 0xE81E, true);
     item(PROGRAMAS, L"Por programa", 0xECAA, true);
     item(AJUSTES, L"Ajustes", 0xE713, true);
 
@@ -189,6 +200,7 @@ void Paginas::cabecalho(Caixa c) {
         { L"Macros", L"Grave uma sequência de teclas e toque tudo com uma só." },
         { L"Por programa", L"Luzes e teclas que mudam sozinhas quando um programa está na frente." },
         { L"Ajustes", L"Luzes, teclas, som, atalhos, idioma e início com o Windows." },
+        { L"Perfis", L"Cada um guarda as luzes, as teclas e as macros. Clique em um para usar; o que você mudar fica nele." },
     };
     const bool deLuz = pagina <= POR_TECLA, deTecla = pagina >= MUDAR && pagina <= MACROS, parado = deTecla && !mapa_.ligado && temTrocas();
     p_.texto(T[pagina].nome, { c.x, c.y, 400, 30 }, 22, TEXTO, 700);
@@ -196,6 +208,7 @@ void Paginas::cabecalho(Caixa c) {
     if (semModelo) p_.texto(L"O teclado ainda não acende: falta confirmar o modelo. Aqui você só vê a prévia.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
     else if (deLuz && !a_.ligado) p_.texto(L"As luzes estão desligadas.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
     else if (parado) p_.texto(L"As trocas de tecla estão desligadas: nada disto vale até você ligar.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
+    else if (pagina == PERFIS && naoGravou_) p_.texto(L"Não deu para gravar na pasta do programa, então o perfil não foi trocado.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
     else p_.texto(T[pagina].frase, { c.x, c.y + 32, c.w, 20 }, 13.5f, FRACO);
 
     float dir = c.x + c.w;
@@ -227,21 +240,27 @@ void Paginas::cabecalho(Caixa c) {
 
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
-    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : 460.f);
-    const Caixa c{ (L - w) / 2, (A - h) / 2, w, h };
-    p_.caixa({ 0, 0, L, A }, 0x000000, 0, .62f);
+    const bool lista = janelinha_ == LISTA;  // esta abre embaixo do seletor, como um menu
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : janelinha_ == NOVO ? 230.f : janelinha_ == APAGAR ? 160.f : 460.f);
+    const Caixa c = lista ? Caixa{ 12, 116, 290, alturaDaLista() } : Caixa{ (L - w) / 2, (A - h) / 2, w, h };
+    p_.caixa({ 0, 0, L, A }, 0x000000, 0, lista ? .4f : .62f);
     p_.caixa(c, PAINEL, 16);
     p_.borda(c, BORDA, 16);
     const Caixa x{ c.x + w - 48, c.y + 12, 34, 34 };
     const uint32_t id = nome(L"fecharJanelinha");
-    const bool fecha = ui_.clique(id, x) || (ui_.mouse().apertou && !c.tem(ui_.mouse().x, ui_.mouse().y)) || ui_.mouse().texto.find(L'\x1b') != std::wstring::npos;
+    const bool fecha = (!lista && ui_.clique(id, x)) || (ui_.mouse().apertou && !c.tem(ui_.mouse().x, ui_.mouse().y)) || ui_.mouse().texto.find(L'\x1b') != std::wstring::npos;
     if (janelinha_ == SOM) somDeOnde(c);
     else if (janelinha_ == MICROFONE) qualMicrofone(c);
     else if (janelinha_ == MODELO) qualTeclado(c);
     else if (janelinha_ == IDIOMA) qualIdioma(c);
+    else if (janelinha_ == NOVO) novoPerfil(c);
+    else if (janelinha_ == APAGAR) confirmarApagar(c);
+    else if (lista) listaDePerfis(c);
     else ondeVale(c);
-    p_.caixa(x, RELEVO, 8, ui_.anima(id, ui_.sobre(id, x) ? 1.f : 0.f));
-    p_.icone(0xE711, x, 13, FRACO);
+    if (!lista) {
+        p_.caixa(x, RELEVO, 8, ui_.anima(id, ui_.sobre(id, x) ? 1.f : 0.f));
+        p_.icone(0xE711, x, 13, FRACO);
+    }
     if (fecha) janelinha_ = 0;
 }
 
@@ -308,15 +327,38 @@ void Paginas::andarMinis() {
         tela[i] = deHex(hsv(.55f + .02f * k.x + .06f * std::sin(t * .5f + k.y), .75f, .35f + .6f * suave(.5f + .5f * std::sin(k.x * .45f - k.y * .6f + t * .8f))));
     }
     const Maquina pc{ .45f + .25f * std::sin(t * .9f), .6f + .2f * std::sin(t * .6f + 2), .55f, .4f + .05f * std::sin(t * .3f) };
-    const Tons capa = { deHex(0xFF4D6D), deHex(0xFFC24D), deHex(0x6A4DFF) };
+    if (pagina == EFEITOS || pagina == PERFIS) motor_.olharCapa();
+    const Tons capa = r_.faixa.titulo.empty() ? Tons{ deHex(0xFF4D6D), deHex(0xFFC24D), deHex(0x6A4DFF) } : r_.faixa.cores;
+    const auto andar = [&](Mini& mini, const Visual& v, const Ajustes& a) {
+        const Tons p = tonsDe(v, r_.faixa.cores);
+        if (v.modo == CALOR) for (int i : { 29, 56, 17, 31 }) if (std::fmod(t, 1.5f) < passo) mini.efeitos.apertou(i);
+        mini.efeitos.desenhar({ passo, v, p, capa, tela, som, pc, a.desenho }, mini.luzes);
+    };
     for (int m = 0; m < N_MODOS; m++) {
         Visual v = a_.visual;
         v.modo = m; v.paleta = a_.paletaDoModo[m]; v.velocidade = 50;
-        Tons p;
-        if (v.paleta == minhasCores()) for (int x : v.minhas) p.push_back(deHex(x));
-        else for (uint32_t x : paletas()[v.paleta].cores) p.push_back(deHex(x));
-        if (m == CALOR) for (int i : { 29, 56, 17, 31 }) if (std::fmod(t, 1.5f) < passo) (*minis_)[m].efeitos.apertou(i);
-        (*minis_)[m].efeitos.desenhar({ passo, v, p, capa, tela, som, pc, a_.desenho }, (*minis_)[m].luzes);
+        andar((*minis_)[m], v, a_);
+    }
+    if (pagina != PERFIS) return;
+    std::vector<Luzes> porModo;  // para as teclas que seguem outro efeito
+    for (const Mini& m : *minis_) porModo.push_back(m.luzes);
+    for (size_t i = 0; i < conjuntos_.lista.size(); i++) {
+        const Ajustes& a = static_cast<int>(i) == conjuntos_.atual ? a_ : conjuntos_.lista[i].luzes;
+        Mini& mini = minisPerfil_[conjuntos_.lista[i].id];
+        andar(mini, a.visual, a);
+        for (size_t k = 0; k < N_TECLAS; k++) {
+            const bool branca = a.visual.wasd && (k == 16 || (k >= 29 && k <= 31));
+            mini.luzes[k] = a.ligado ? luzDaTecla(a.teclas[k], k, t, branca ? Luz{ 1, 1, 1 } : mini.luzes[k], porModo) : Luz{};
+        }
+    }
+}
+
+void Paginas::miniTeclado(Caixa c, const Luzes& l) {
+    const float s = c.w / (DIREITA - ESQUERDA);
+    for (size_t i = 0; i < N_TECLAS; i++) {
+        const Tecla& t = TECLAS[i];
+        p_.caixa({ c.x + (t.x0 - ESQUERDA) * s, c.y + (t.y0 - TOPO) * s, (t.x1 - t.x0 + 5) * s, (t.y1 - t.y0 + 3) * s },
+                 paraHex(misturar(deHex(0x23262F), l[i] * (1 / std::max(1.f, l[i].maior())), .92f)));
     }
 }
 
@@ -328,12 +370,7 @@ void Paginas::cartao(Caixa c, int m) {
     p_.caixa(c, 0xFFFFFF, 12, .05f * ui_.anima(id, ui_.sobre(id, c) ? 1.f : 0.f));
     if (este) p_.borda(c, DESTAQUE, 12, 2);
     const float s = (c.w - 20) / (DIREITA - ESQUERDA), h = (BASE - TOPO) * s, y = c.y + (c.h - h - 20) / 2;
-    for (size_t i = 0; i < N_TECLAS; i++) {
-        const Tecla& t = TECLAS[i];
-        const Luz l = (*minis_)[m].luzes[i];
-        p_.caixa({ c.x + 10 + (t.x0 - ESQUERDA) * s, y + (t.y0 - TOPO) * s, (t.x1 - t.x0 + 5) * s, (t.y1 - t.y0 + 3) * s },
-                 paraHex(misturar(deHex(0x23262F), l * (1 / std::max(1.f, l.maior())), .92f)));
-    }
+    miniTeclado({ c.x + 10, y, c.w - 20, h }, (*minis_)[m].luzes);
     p_.texto(MODOS[m].nome, { c.x + 4, c.y + c.h - 24, c.w - 8, 20 }, 12.5f, este ? TEXTO : 0xBFC4D0, este ? 600 : 400, Lado::Meio);
 }
 
@@ -364,17 +401,19 @@ void Paginas::escolhas(Caixa c) {
              { x + depois, c.y + 13, (v.modo == MUSICA ? c.w - 400 : c.w - 40) - depois, 24 }, 13, FRACO);
 
     if (n.paleta) {
-        const float lado = meio - x - 24, w = (lado - 6 * 8) / 7;
+        const float lado = meio - x - 24, w = (lado - 7 * 7) / 8;
         int sobre = v.paleta;
         for (int i = 0; i < static_cast<int>(paletas().size()); i++) {
-            const Caixa b{ x + (i % 7) * (w + 8), y + 22 + (i / 7) * 36.f, w, 28 };
+            const Caixa b{ x + (i % 8) * (w + 7), y + 22 + (i / 8) * 36.f, w, 28 };
             const uint32_t id = nome(L"paleta", i);
             if (ui_.clique(id, b)) { v.paleta = i; a_.paletaDoModo[v.modo] = i; }
             if (ui_.sobre(id, b)) sobre = i;
             std::vector<Pincel::Parada> cores;
-            if (i == minhasCores()) for (int k : v.minhas) cores.push_back({ static_cast<uint32_t>(k), 1 });
-            else for (uint32_t k : paletas()[i].cores) cores.push_back({ k, 1 });
+            Visual desta = v;
+            desta.paleta = i;
+            for (const Luz& l : tonsDe(desta, r_.faixa.cores)) cores.push_back({ paraHex(l), 1 });
             p_.degrade(b, cores, 8);
+            if (i == coresDoAlbum()) { p_.circulo(b.x + b.w / 2, b.y + 14, 10, 0x0D0E12, .8f); p_.icone(0xEC4F, b, 11, 0xFFFFFF); }
             if (i == v.paleta) { p_.borda({ b.x - 3, b.y - 3, b.w + 6, b.h + 6 }, 0xFFFFFF, 10, 2); }
         }
         p_.texto(trf(L"Cores: {}", tr(paletas()[sobre].nome)), { x, y - 4, lado, 20 }, 13, FRACO);
@@ -383,7 +422,17 @@ void Paginas::escolhas(Caixa c) {
         const wchar_t* ritmo = v.velocidade < 20 ? L"Bem lenta" : v.velocidade < 42 ? L"Lenta" : v.velocidade < 60 ? L"Normal" : v.velocidade < 82 ? L"Rápida" : L"Bem rápida";
         ui_.barra(nome(L"velocidade"), { x, y + (n.paleta ? 98.f : 0.f), meio - x - 24, 42 }, L"Velocidade", v.velocidade, 0, 100, ritmo);
     }
-    if (n.paleta && v.paleta == minhasCores()) {
+    const auto tocando = [&] {
+        std::vector<Pincel::Parada> cores;
+        for (const Luz& l : capaOuPadrao(r_.faixa.cores)) cores.push_back({ paraHex(l), 1 });
+        p_.degrade({ meio, y, dir, 44 }, cores, 10);
+        p_.texto(r_.faixa.titulo.empty() ? L"Nada tocando agora" : cru(r_.faixa.titulo), { meio, y + 54, dir, 22 }, 15, TEXTO, 600);
+        p_.texto(r_.faixa.titulo.empty() ? L"Toque algo no Spotify ou no navegador" : cru(r_.faixa.artista), { meio, y + 76, dir, 20 }, 13, FRACO);
+    };
+    if (n.paleta && v.paleta == coresDoAlbum()) {
+        tocando();
+        p_.texto(L"As cores da capa mudam junto com a música.", { meio, y + 106, dir, 34 }, 13, FRACO, 400, Lado::Esquerda, true);
+    } else if (n.paleta && v.paleta == minhasCores()) {
         for (int i = 0; i < 3; i++) {
             const Caixa b{ meio + dir - 40, y + i * 48.f, 40, 40 };
             if (ui_.clique(nome(L"minha", i), b)) corAberta_ = i;
@@ -393,8 +442,10 @@ void Paginas::escolhas(Caixa c) {
         uint32_t cor = static_cast<uint32_t>(v.minhas[corAberta_]);
         if (ui_.seletor(nome(L"seletorMinhas", corAberta_), { meio, y, dir - 56, 138 }, cor)) v.minhas[corAberta_] = static_cast<int>(cor);
     } else if (n.paleta) {
-        p_.texto(L"Quer cores suas? Escolha a última da lista e monte a combinação.", { meio, y + 20, dir, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
-        if (ui_.botao(nome(L"irMinhas"), { meio, y + 66, 190, 34 }, L"Montar minhas cores", false, 0xE790)) v.paleta = a_.paletaDoModo[v.modo] = minhasCores();
+        p_.texto(L"Quer outras cores? Monte as suas ou use as da capa da música que está tocando.", { meio, y - 4, dir, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
+        const float bw = std::min(dir, 226.f);
+        if (ui_.botao(nome(L"irMinhas"), { meio, y + 46, bw, 34 }, L"Montar minhas cores", false, 0xE790)) v.paleta = a_.paletaDoModo[v.modo] = minhasCores();
+        if (ui_.botao(nome(L"irAlbum"), { meio, y + 88, bw, 34 }, L"Usar as cores do álbum", false, 0xEC4F)) v.paleta = a_.paletaDoModo[v.modo] = coresDoAlbum();
     }
 
     switch (v.modo) {
@@ -414,14 +465,7 @@ void Paginas::escolhas(Caixa c) {
         v.realcar = realcar;
         break;
     }
-    case ALBUM: {
-        std::vector<Pincel::Parada> cores;
-        for (const Luz& l : r_.faixa.cores) cores.push_back({ paraHex(l), 1 });
-        p_.degrade({ meio, y, dir, 44 }, cores, 10);
-        p_.texto(r_.faixa.titulo.empty() ? L"Nada tocando agora" : cru(r_.faixa.titulo), { meio, y + 54, dir, 22 }, 15, TEXTO, 600);
-        p_.texto(r_.faixa.titulo.empty() ? L"Toque algo no Spotify ou no navegador" : cru(r_.faixa.artista), { meio, y + 76, dir, 20 }, 13, FRACO);
-        break;
-    }
+    case ALBUM: tocando(); break;
     case CALOR:
         p_.texto(L"As teclas viram só uma luz mais quente. Nada do que você digita é guardado ou enviado.", { x, y, c.w - 40, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
         break;

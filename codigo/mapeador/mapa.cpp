@@ -8,6 +8,7 @@ const Gestos NENHUM{};
 }
 
 void Mapa::usar(std::shared_ptr<const Mapeamento> m, size_t perfil) {
+    if (m && m->dono != dono()) soltarTudo(false);  // outro perfil: solta o que o anterior apertava
     m_ = std::move(m);
     perfil_ = perfil;
     if (!m_ || !m_->ligado) soltarTudo();
@@ -148,10 +149,11 @@ double Mapa::proximo() const {
     return p;
 }
 
-void Mapa::soltarTudo() {
+void Mapa::soltarTudo(bool esquecerDedos) {
     for (Fisica& f : f_) {
         if (f.estado == ATIVA) terminar(f.acao);
-        f = {};
+        if (esquecerDedos || !f.baixo) f = {};
+        else if (f.estado != PASSA) { f = {}; f.baixo = true; f.estado = ATIVA; f.acao = { acao::NADA }; }  // a que já era normal segue normal
     }
     for (const Agendada& a : agenda_) terminar(a.acao);
     agenda_.clear();

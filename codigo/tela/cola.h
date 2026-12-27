@@ -1,14 +1,14 @@
 // A cola na tela: enquanto uma combinação está ativa, mostra por cima de tudo o que cada tecla faz.
 // Não recebe cliques, não tira ninguém do programa em uso e não gasta nada quando está escondida.
 #pragma once
-#include "mapeador/acoes.h"
+#include "mapeador/conjuntos.h"
 #include "tela/pincel.h"
 #include <limits>
 
 // Quando aparece e quando some. Só contas, para dar para testar.
 class Vez {
 public:
-    enum Mostra { NADA, TECLADO, AVISO };
+    enum Mostra { NADA, TECLADO, AVISO, TROCOU };  // TROCOU: qual perfil passou a valer
     static constexpr double ESPERA = 350, LIGOU = 2000;  // ms; quem segura já esperou o prazo de "segurar"
     void camada(int c, bool travada, double t);
     Mostra agora(double t);
@@ -27,10 +27,13 @@ public:
     bool criar(HINSTANCE inst);
     void camada(const Mapeamento& m, int perfil, int camada, bool travada);
     void demonstrar(const Mapeamento& m, int perfil);  // o botão "Ver como fica"
+    void perfil(const Conjunto& c, int lugar);          // um aviso curto com o perfil que passou a valer
     HWND janela() const { return j_; }
     bool visivel() const { return j_ && IsWindowVisible(j_); }
     static D2D1_SIZE_F tamanho(Pincel& p, const Mapeamento& m, int perfil, int camada, Vez::Mostra mostra);
     static void desenhar(Pincel& p, D2D1_SIZE_F t, const Mapeamento& m, int perfil, int camada, Vez::Mostra mostra);
+    static D2D1_SIZE_F tamanho(Pincel& p, const Conjunto& c);
+    static void desenhar(Pincel& p, D2D1_SIZE_F t, const Conjunto& c);
 
 private:
     static LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l);
@@ -50,5 +53,6 @@ private:
     int perfil_ = 0, pintada_ = 0;
     Vez::Mostra mostra_ = Vez::NADA;
     float alfa_ = 0;
-    double antes_ = 0, demoAte_ = 0;
+    double antes_ = 0, demoAte_ = 0, trocouAte_ = 0;
+    Conjunto trocou_;  // só o nome, a cor e o símbolo
 };

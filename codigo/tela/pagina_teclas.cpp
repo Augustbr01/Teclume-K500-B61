@@ -17,7 +17,7 @@ constexpr NomeFuncao FUNCOES[N_FUNCOES] = {
     { L"Escrever texto", L"E-mail, endereço…", L"Escreve onde estiver o cursor.", 0xE8D2, acao::TEXTO },
     { L"Macro", L"Sequência gravada", L"Toca uma sequência que você gravou.", 0xE7C8, acao::MACRO },
     { L"Mouse", L"Cliques e rolagem", L"Funciona como um botão ou a roda do mouse.", 0xE962, acao::MOUSE },
-    { L"Luzes do teclado", L"Efeito, cores, brilho…", L"Controla as luzes sem abrir o programa.", 0xE790, acao::LUZES },
+    { L"Luzes e perfis", L"Efeito, brilho, perfil…", L"Muda as luzes ou o perfil sem abrir o programa.", 0xE790, acao::LUZES },
     { L"Desligar a tecla", L"Ela não faz nada", L"A tecla para de funcionar. Bom para o Win em jogos.", 0xE711, acao::NADA },
 };
 constexpr const wchar_t* BOTOES_MOUSE[] = { L"Clique esquerdo", L"Clique direito", L"Clique do meio", L"Voltar", L"Avançar", L"Rolar para cima", L"Rolar para baixo" };
@@ -25,6 +25,7 @@ constexpr const wchar_t* COMANDOS_LUZ[] = { L"Ligar e desligar", L"Próximo efei
 
 int funcaoDe(const Acao& a) {
     if (a.tipo == acao::SOM) return F_MIDIA;
+    if (a.tipo == acao::PERFIL) return F_LUZES;
     if (a.tipo == acao::TECLA) {
         for (const Alvo& t : alvos()) if (t.codigo == a.codigo && t.grupo == 2) return F_MIDIA;
         return a.mods ? F_ATALHO : F_TECLA;
@@ -32,7 +33,7 @@ int funcaoDe(const Acao& a) {
     for (int i = F_ABRIR; i < N_FUNCOES; i++) if (FUNCOES[i].tipo == a.tipo) return i;
     return -1;
 }
-int abaDe(const Acao& a) { return a.tipo != acao::SOM ? 0 : doMicrofone(a) ? 2 : 1; }
+int abaDe(const Acao& a) { return a.tipo == acao::PERFIL ? 1 : a.tipo != acao::SOM ? 0 : doMicrofone(a) ? 2 : 1; }
 bool completa(const Acao& a, int f) {
     if (a.tipo == acao::SOM) return a.codigo >= 0 && (doMicrofone(a) || !a.texto.empty());
     switch (f) {
@@ -77,6 +78,7 @@ std::wstring porExtenso(const Acao& a, const Mapeamento& m) {
         }
     case acao::MOUSE: return BOTOES_MOUSE[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)];
     case acao::LUZES: return COMANDOS_LUZ[std::clamp(a.codigo, 0, acao::N_LUZES - 1)];
+    case acao::PERFIL: return a.codigo ? trf(L"Usa o perfil {}", nomeConjunto(a.codigo)) : L"Próximo perfil";
     case acao::CAMADA: case acao::TRAVA: return L"Chama uma combinação";
     }
     return rotulo(a, m);
@@ -363,7 +365,7 @@ void Paginas::escolherFuncao(Caixa c, Acao& a) {
     if (ui_.botao(nome(L"outraFuncao"), { x + w - 132, c.y + 12, 132, 32 }, L"Outra função", false, 0xE72B)) { funcao_ = TODAS; return; }
     opcoesDaFuncao({ x, c.y + 66, w, c.h - 80 }, aberta);
     if (completa(rascunho_, aberta)) a = rascunho_;
-    else if (atual == aberta && aberta != F_MIDIA) a = {};  // no som, olhar outra aba não apaga o que já estava
+    else if (atual == aberta && aberta != F_MIDIA && aberta != F_LUZES) a = {};  // onde há abas, olhar outra não apaga o que já estava
 }
 
 void Paginas::opcoesDaFuncao(Caixa c, int funcao) {
@@ -439,7 +441,23 @@ void Paginas::opcoesDaFuncao(Caixa c, int funcao) {
         break;
     }
     case F_MOUSE: if (const int i = fichas(L"botaoMouse", { std::begin(BOTOES_MOUSE), std::end(BOTOES_MOUSE) }, 3, y, 42, a.codigo); i >= 0) a.codigo = i; break;
-    case F_LUZES: if (const int i = fichas(L"comandoLuz", { std::begin(COMANDOS_LUZ), std::end(COMANDOS_LUZ) }, 3, y, 42, a.codigo); i >= 0) a.codigo = i; break;
+    case F_LUZES: {
+        const int era = aba_;
+        ui_.opcoes(nome(L"abaLuzes"), { x, y, w, 36 }, { L"Luzes", L"Perfis" }, aba_);
+        if (aba_ != era) {
+            const Acao& da = mapa_.perfis[perfil_].camadas[camadaVista_][teclaVista_][gesto_];
+            a = funcaoDe(da) == F_LUZES && abaDe(da) == aba_ ? da : Acao{ aba_ ? acao::PERFIL : acao::LUZES, -1 };
+        }
+        y += 48;
+        if (!aba_) { if (const int i = fichas(L"comandoLuz", { std::begin(COMANDOS_LUZ), std::end(COMANDOS_LUZ) }, 3, y, 38, a.codigo); i >= 0) a.codigo = i; break; }
+        std::vector<std::wstring> nomes{ tr(L"Próximo perfil") };
+        int este = a.codigo ? -1 : 0;
+        for (const Conjunto& k : conjuntos_.lista) { if (k.id == a.codigo) este = static_cast<int>(nomes.size()); nomes.push_back(nomeConjunto(k)); }
+        if (const int i = fichas(L"qualPerfil", nomes, 3, y, 34, este); i >= 0) a.codigo = i ? conjuntos_.lista[i - 1].id : 0;
+        y += (nomes.size() + 2) / 3 * 42.f + 4;
+        p_.texto(L"Para ir e voltar com a tecla, ponha a função nos dois perfis. Os atalhos Ctrl + Alt + Shift + número valem em todos.", { x, y, w, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
+        break;
+    }
     }
 }
 

@@ -1,5 +1,6 @@
 // O que aparece na janela. O menu tem três grupos: luzes, teclas e geral.
 #pragma once
+#include "mapeador/conjuntos.h"
 #include "mapeador/gancho.h"
 #include "motor.h"
 #include "saida/sons.h"
@@ -20,7 +21,7 @@ std::array<Caixa, N_TECLAS> lugaresDoTeclado(Caixa c, float& escala);
 
 class Paginas {
 public:
-    enum { EFEITOS, REACOES, POR_TECLA, MUDAR, PRONTOS, MACROS, PROGRAMAS, AJUSTES, N_PAGINAS };
+    enum { EFEITOS, REACOES, POR_TECLA, MUDAR, PRONTOS, MACROS, PROGRAMAS, AJUSTES, PERFIS, N_PAGINAS };
     Paginas(Motor& m, Gancho& g, bool guardar) : ui_(p_), motor_(m), gancho_(g), guardar_(guardar) {}
     bool iniciar();
     void desenhar(ID2D1RenderTarget* rt, float largura, float altura, const Entrada& e, float dt);
@@ -35,13 +36,16 @@ public:
     const Mapeamento& mapa() const { return mapa_; }
     int perfilVisto() const { return perfil_; }
     std::array<bool, N_TECLAS> teclasDoMicrofone(const std::wstring& programa) const;
+    const Conjuntos& conjuntos() const { return conjuntos_; }
+    const Conjunto& perfilEmUso() const { return conjuntos_.lista[conjuntos_.atual]; }
+    bool usarPerfil(int id);  // 0 = o próximo; falso quando nada mudou
     void pararGravacao();
     void arquivo(const std::wstring& caminho);
     int pagina = EFEITOS;
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA, LISTA, NOVO, APAGAR };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
@@ -67,6 +71,24 @@ private:
     void qualMicrofone(Caixa c);
     void qualTeclado(Caixa c);
     void qualIdioma(Caixa c);
+    int acharPerfil(int id) const;
+    void recolherPerfil();
+    bool gravarPerfis();
+    void criarPerfil(bool copia);
+    void apagarPerfil(int id);
+    void perfis(Caixa c);
+    void cartaoPerfil(Caixa c, int i);
+    void seletorDePerfil(Caixa c);
+    void simbolo(Caixa c, const Conjunto& x);
+    void listaDePerfis(Caixa c);
+    float alturaDaLista() const;
+    void novoPerfil(Caixa c);
+    void confirmarApagar(Caixa c);
+    std::wstring luzesDe(const Ajustes& a) const;
+    std::wstring resumoTeclas(const Mapeamento& m) const;
+    void miniTeclado(Caixa c, const Luzes& l);
+    friend void porExemplos(Paginas& p, int quantos);  // só nas fotos e conferências
+    friend int conferirPerfis(const wchar_t* relatorio);
     friend int conferirIdiomas(const wchar_t* relatorio, int tamanho);  // passa por todas as situações, sem depender de cliques
     void alterado(const Mapeamento& antes, bool guardaDesfazer);
     void desfazer();
@@ -87,6 +109,11 @@ private:
     Gancho& gancho_;
     Mapeamento mapa_;
     std::vector<Mapeamento> desfazer_;
+    Conjuntos conjuntos_;
+    std::map<int, Mini> minisPerfil_;
+    std::function<void()> depois_;  // trocar, criar e apagar perfis: só no fim do quadro, com tudo já desenhado
+    float semMudarPerfis_ = -1;
+    bool naoGravou_ = false;
     int janelinha_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0;
     int funcao_ = -1, escolhendo_ = 0, colocando_ = 0, modelo_ = 0, desce_ = 0;
     Acao rascunho_;

@@ -18,7 +18,7 @@ std::vector<std::pair<std::wstring, std::wstring>> legenda(const Mapeamento& m, 
     for (int k = 0; k < static_cast<int>(N_TECLAS); k++)
         for (int g = 0; g < acao::N_GESTOS; g++) {
             const Acao& a = m.perfis[perfil].camadas[camada][k][g];
-            const bool precisa = a.tipo == acao::ABRIR || a.tipo == acao::TEXTO || a.tipo == acao::MACRO || a.tipo == acao::SOM || (g && a.tipo);
+            const bool precisa = a.tipo == acao::ABRIR || a.tipo == acao::TEXTO || a.tipo == acao::MACRO || a.tipo == acao::SOM || a.tipo == acao::PERFIL || (g && a.tipo);
             if (precisa && v.size() < LINHAS) v.emplace_back(trf(COMO[g], nomeTecla(k, true)), porExtenso(a, m));
         }
     return v;
@@ -107,6 +107,16 @@ void Cola::desenhar(Pincel& p, D2D1_SIZE_F t, const Mapeamento& m, int perfil, i
     }
 }
 
+D2D1_SIZE_F Cola::tamanho(Pincel& p, const Conjunto& c) { return { 84 + std::max(p.largura(L"Perfil", 12), p.largura(nomeConjunto(c), 17, 700)), 60 }; }
+void Cola::desenhar(Pincel& p, D2D1_SIZE_F t, const Conjunto& c) {
+    p.caixa({ 0, 0, t.width, t.height }, FUNDO, 16, .94f);
+    p.borda({ 0, 0, t.width, t.height }, corDe(c), 16, 1.5f, .8f);
+    p.caixa({ 11, 11, 38, 38 }, corDe(c), 11, .2f);
+    p.icone(simboloDe(c), { 11, 11, 38, 38 }, 19, corDe(c));
+    p.texto(L"Perfil", { 61, 10, t.width - 70, 16 }, 12, FRACO);
+    p.texto(nomeConjunto(c), { 61, 26, t.width - 66, 24 }, 17, TEXTO, 700);
+}
+
 Cola::~Cola() {
     if (j_) DestroyWindow(j_);
     p_.soltar();
@@ -156,14 +166,24 @@ void Cola::demonstrar(const Mapeamento& m, int perfil) {
     andar();
 }
 
+void Cola::perfil(const Conjunto& c, int lugar) {
+    if (!j_) return;
+    trocou_.nome = c.nome; trocou_.cor = c.cor; trocou_.simbolo = c.simbolo;
+    m_.colaLugar = lugar;
+    trocouAte_ = agoraMs() + 1500;
+    if (mostra_ != Vez::NADA) pintada_ = -1;  // já havia algo na tela: pinta de novo
+    andar();
+}
+
 void Cola::andar() {
     const double t = agoraMs();
+    if (trocouAte_ && t >= trocouAte_) { trocouAte_ = 0; if (vez_.agora(t) != Vez::NADA) pintada_ = -1; }
     if (demoAte_ && t >= demoAte_) { demoAte_ = 0; vez_.camada(0, false, t); }
-    const Vez::Mostra quer = vez_.agora(t);
+    const Vez::Mostra quer = trocouAte_ ? Vez::TROCOU : vez_.agora(t);
     const int c = vez_.qual(t);
     const float dt = static_cast<float>(std::min(50., t - antes_));
     antes_ = t;
-    if (quer != Vez::NADA && (quer != mostra_ || c != pintada_)) {
+    if (quer != Vez::NADA && (quer != mostra_ || (quer == Vez::TROCOU ? pintada_ < 0 : c != pintada_))) {
         if (mostra_ == Vez::NADA) alfa_ = 0;
         mostra_ = quer;
         pintar(c, quer);
@@ -172,7 +192,8 @@ void Cola::andar() {
     alfa_ = alvo > alfa_ ? std::min(alvo, alfa_ + dt / 110) : std::max(alvo, alfa_ - dt / 90);
     if (mostra_ != Vez::NADA && (alfa_ != era || alfa_ == alvo)) por();
     if (quer == Vez::NADA && alfa_ <= 0 && mostra_ != Vez::NADA) { ShowWindow(j_, SW_HIDE); mostra_ = Vez::NADA; pintada_ = 0; }
-    const double p = std::min(vez_.proximo(t), demoAte_ ? demoAte_ : std::numeric_limits<double>::infinity());
+    double p = vez_.proximo(t);
+    for (const double ate : { demoAte_, trocouAte_ }) if (ate) p = std::min(p, ate);
     if (alfa_ != alvo) SetTimer(j_, 1, 10, nullptr);
     else if (p < 1e300) SetTimer(j_, 1, static_cast<UINT>(std::clamp(p - t, 10., 5000.)), nullptr);
     else KillTimer(j_, 1);
@@ -187,7 +208,7 @@ void Cola::pintar(int c, Vez::Mostra mostra) {
     UINT dx = 96, dy = 96;
     GetDpiForMonitor(tela, MDT_EFFECTIVE_DPI, &dx, &dy);
     const float e = dx / 96.f;
-    const D2D1_SIZE_F t = tamanho(p_, m_, perfil_, c, mostra);
+    const D2D1_SIZE_F t = mostra == Vez::TROCOU ? tamanho(p_, trocou_) : tamanho(p_, m_, perfil_, c, mostra);
     const SIZE novo{ static_cast<LONG>(std::ceil(t.width * e)), static_cast<LONG>(std::ceil(t.height * e)) };
     if (!mapa_ || novo.cx != tam_.cx || novo.cy != tam_.cy) {
         BITMAPINFO b{};
@@ -212,7 +233,8 @@ void Cola::pintar(int c, Vez::Mostra mostra) {
         p_.usar(rt_.Get());
         rt_->BeginDraw();
         rt_->Clear(D2D1::ColorF(0, 0));
-        desenhar(p_, t, m_, perfil_, c, mostra);
+        if (mostra == Vez::TROCOU) desenhar(p_, t, trocou_);
+        else desenhar(p_, t, m_, perfil_, c, mostra);
         if (rt_->EndDraw() != D2DERR_RECREATE_TARGET) break;
         p_.soltar();
         rt_.Reset();

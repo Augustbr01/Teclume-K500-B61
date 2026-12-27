@@ -99,6 +99,12 @@ int conferirIdiomas(const wchar_t* relatorio, int tamanho) {
     mais("por programa, vazia", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::PROGRAMAS; a.regras.clear(); p.mapa_.perfis.resize(1); });
     mais("ajustes", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::AJUSTES; a.noite = true; p.mapa_.cola = true; });
     for (int j = 1; j <= 5; j++) for (int m = 0; m < 3; m++) mais("janelinha " + std::to_string(j) + "/" + std::to_string(m), [=](Paginas& p, Ajustes& a) { p.pagina = Paginas::AJUSTES; p.janelinha_ = j; a.modelo = m; if (j == 1 && m) a.saidaSom = L"?"; if (j == 3 && m) a.microfone = L"?"; if (j == 2 && m) { p.mapa_.perfis[1].pausado = m == 2; } });
+    for (int n : { 1, 3, 8 }) mais("perfis " + std::to_string(n), [n](Paginas& p, Ajustes& a) { p.pagina = Paginas::PERFIS; porExemplos(p, n); a = p.motor_.ajustes(); });
+    mais("perfis, o do meio", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::PERFIS; porExemplos(p, 8); p.usarPerfil(8); a = p.motor_.ajustes(); });
+    mais("perfis, tudo desligado", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::PERFIS; a.ligado = false; p.mapa_.ligado = false; p.mapa_.perfis[0].camadas[0][5][0] = { acao::NADA }; p.conjuntos_.lista[0].nome.clear(); });
+    mais("perfis, sem gravar", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::PERFIS; porExemplos(p, 2); a = p.motor_.ajustes(); p.naoGravou_ = true; });
+    for (int j = 6; j <= 8; j++) for (int n : { 3, 8 }) mais("janelinha " + std::to_string(j) + "/" + std::to_string(n), [=](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; porExemplos(p, n); if (n == 8) p.usarPerfil(8); a = p.motor_.ajustes(); p.janelinha_ = j; });
+    for (int q : { 0, 1, 8, 99 }) tecla("funcao de perfil " + std::to_string(q), 0, 33, 0, [=](Paginas& p) { p.conjuntos_.lista.clear(); const Mapeamento m = p.mapa_; porExemplos(p, 8); p.mapa_ = m; p.mapa_.perfis[0].camadas[0][33][0] = { acao::PERFIL, q }; });
     mais("onde vale, so um", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::AJUSTES; p.janelinha_ = 2; a.regras.clear(); p.mapa_.perfis.resize(1); });
 
     Ajustes base;
@@ -209,6 +215,7 @@ int conferirIdiomas(const wchar_t* relatorio, int tamanho) {
         std::vector<Pincel::Medido> v;
         Pincel::olho = &v;
         rt->BeginDraw();
+        for (const wchar_t* n : { L"Oi", L"Nome bem comprido mesmo!" }) { Conjunto k; k.nome = n; Cola::desenhar(p, Cola::tamanho(p, k), k); }
         for (int t = 0; t < 3; t++) for (int c = 1; c < 4; c++) for (auto como : { Vez::TECLADO, Vez::AVISO }) { m.colaTamanho = t; Cola::desenhar(p, Cola::tamanho(p, m, 0, c, como), m, 0, c, como); }
         rt->EndDraw();
         Pincel::olho = nullptr;

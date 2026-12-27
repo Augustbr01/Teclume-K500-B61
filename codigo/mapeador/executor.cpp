@@ -145,6 +145,7 @@ void Executor::executar(const Pedido& p) {
     else if (a.tipo == acao::TEXTO) escrever(a.texto);
     else if (a.tipo == acao::ABRIR && !a.texto.empty()) ShellExecuteW(nullptr, nullptr, paraAbrir(a.texto).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     else if (a.tipo == acao::LUZES && luzes_) luzes_(a.codigo);
+    else if (a.tipo == acao::PERFIL && luzes_) luzes_(acao::PEDE_PERFIL + a.codigo);
 }
 
 void Executor::som(const Acao& a, bool comeca) {

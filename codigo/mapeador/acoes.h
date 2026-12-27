@@ -3,12 +3,13 @@
 #include "nucleo/ajustes.h"
 
 namespace acao {
-enum Tipo { NORMAL, NADA, TECLA, TEXTO, ABRIR, MACRO, MOUSE, LUZES, CAMADA, TRAVA, SOM, N_TIPOS };  // os números vão para o arquivo: novo entra no fim
+enum Tipo { NORMAL, NADA, TECLA, TEXTO, ABRIR, MACRO, MOUSE, LUZES, CAMADA, TRAVA, SOM, PERFIL, N_TIPOS };  // os números vão para o arquivo: novo entra no fim
 enum Gesto { TOCAR, SEGURAR, DUPLO, N_GESTOS };
 enum Mod { CTRL = 1, SHIFT = 2, ALT = 4, WIN = 8 };
 enum Botao { ESQUERDO, DIREITO, MEIO, VOLTAR, AVANCAR, RODA_CIMA, RODA_BAIXO, N_BOTOES };
 enum Luz_ { LIGA_LUZ, PROXIMO_MODO, PROXIMA_PALETA, MAIS_BRILHO, MENOS_BRILHO, SURPRESA, FOCO, N_LUZES };
 enum Som_ { PROG_MAIS, PROG_MENOS, PROG_MUDO, MIC_ALTERNA, MIC_FALAR, N_SONS };  // em "texto", o programa
+constexpr int PEDE_PERFIL = 1000;  // somado ao perfil quando uma tecla pede a troca à janela; perfil 0 = o próximo
 enum Passo_ { DESCE, SOBE, ESPERA, CLIQUE };
 enum Repete { UMA_VEZ, VEZES, SEGURANDO, LIGA_DESLIGA };
 }
@@ -50,6 +51,7 @@ struct Mapeamento {
     int colaLugar = 0, colaTamanho = 1;  // embaixo, em cima, canto; pequena, média, grande
     std::vector<Perfil> perfis = std::vector<Perfil>(1);
     std::vector<Macro> macros;
+    int dono = 0;             // de qual perfil da janela são as trocas daqui; 0 = arquivo de antes dos perfis
     bool operator==(const Mapeamento&) const = default;
 };
 
@@ -61,6 +63,12 @@ std::string escreverMapa(const Mapeamento& m);
 Mapeamento lerMapa(const std::string& texto);
 Mapeamento abrirMapa();
 void guardarMapa(const Mapeamento& m);
+void passarTeclas(const Mapeamento& de, Mapeamento& para);  // só o que muda de um perfil da janela para outro
+
+// Arquivos de texto com uma coisa por linha. Nos textos, "\" protege barra, traço vertical e quebra de linha.
+std::string proteger(const std::wstring& w);
+std::wstring abrirTexto(const std::string& p);
+std::vector<std::string> partir(const std::string& s, char sep);
 
 // Quem chama uma camada fica fora dela. De dentro dela mesma, nada a chamaria: passa para a Normal.
 struct Chamada { int camada, tecla, gesto; bool trava; };

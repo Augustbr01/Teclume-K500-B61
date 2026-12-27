@@ -76,10 +76,11 @@ bool Controles::opcoes(uint32_t id, Caixa c, const std::vector<std::wstring>& it
 
 // Uma linha de texto: clique para escrever; Backspace apaga, Ctrl+V cola, Enter ou Esc termina.
 bool Controles::campo(uint32_t id, Caixa c, std::wstring& t, const std::wstring& dica) {
-    if (clique(id, c)) foco_ = id;
+    if (clique(id, c)) { foco_ = id; tudo_ = false; }
     else if (foco_ == id && e_.apertou && !c.tem(e_.x, e_.y)) foco_ = 0;
     const std::wstring antes = t;
     if (foco_ == id) for (const wchar_t ch : e_.texto) {
+        if (tudo_ && (ch == 8 || (ch >= 32 && ch != 127))) { t.clear(); tudo_ = false; if (ch == 8) continue; }
         if (ch == 8) { if (t.size() > 1 && IS_LOW_SURROGATE(t.back())) t.pop_back(); if (!t.empty()) t.pop_back(); }
         else if (ch == 13 || ch == 27) { foco_ = 0; break; }
         else if (ch >= 32 && ch != 127 && t.size() < 2000) t += ch;
@@ -89,6 +90,7 @@ bool Controles::campo(uint32_t id, Caixa c, std::wstring& t, const std::wstring&
     p_.borda(c, foco ? DESTAQUE : BORDA, 9, foco ? 1.5f : 1.f);
     const float l = p_.largura(cru(t), 14), sobra = std::max(0.f, l - (c.w - 26));  // texto comprido: mostra o fim
     p_.recortar({ c.x + 10, c.y, c.w - 20, c.h });
+    if (foco && tudo_ && !t.empty()) p_.caixa({ c.x + 11 - sobra, c.y + 9, l + 3, c.h - 18 }, DESTAQUE, 3, .4f);
     if (t.empty() && !foco) p_.texto(dica, { c.x + 12, c.y, c.w - 24, c.h }, 14, 0x6B7080);
     else p_.texto(cru(t), { c.x + 12 - sobra, c.y, l + 20, c.h }, 14, TEXTO);
     if (foco && std::fmod(tempo_, 1.f) < .55f) p_.caixa({ c.x + 13 + l - sobra, c.y + 9, 1.5f, c.h - 18 }, TEXTO);

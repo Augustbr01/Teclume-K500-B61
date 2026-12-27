@@ -1,8 +1,8 @@
 #include "mapeador/acoes.h"
+#include "mapeador/conjuntos.h"
 #include "nucleo/idioma.h"
 #include <windows.h>
 #include <algorithm>
-#include <fstream>
 #include <sstream>
 
 const std::array<const wchar_t*, 5> GRUPOS_ALVO = { L"Navegação", L"F1 a F24", L"Mídia", L"Letras", L"Outras" };
@@ -57,14 +57,13 @@ std::wstring rotulo(const Acao& a, const Mapeamento& m) {
     case acao::MOUSE: return tr(BOTOES[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)]);
     case acao::LUZES: return tr(LUZES_[std::clamp(a.codigo, 0, acao::N_LUZES - 1)]);
     case acao::SOM: return tr(a.codigo == acao::PROG_MAIS ? L"Vol +" : a.codigo == acao::PROG_MENOS ? L"Vol −" : a.codigo == acao::PROG_MUDO ? L"Mudo" : L"Mic");
+    case acao::PERFIL: return a.codigo ? nomeConjunto(a.codigo) : tr(L"Perfil +");
     case acao::CAMADA: return a.codigo ? L"Camada " + std::to_wstring(a.codigo) : L"Camada ?";
     case acao::TRAVA: return L"Trava " + std::to_wstring(a.codigo);
     }
     return L"";
 }
 
-// Arquivo: uma linha por coisa, em texto simples. Nos textos, "\" protege barra, traço vertical e quebra de linha.
-namespace {
 std::string proteger(const std::wstring& w) {
     std::string u(w.empty() ? 0 : WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr), 0), s;
     if (!u.empty()) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), u.data(), static_cast<int>(u.size()), nullptr, nullptr);
@@ -88,16 +87,10 @@ std::vector<std::string> partir(const std::string& s, char sep) {
     for (std::string x; std::getline(f, x, sep);) v.push_back(x);
     return v;
 }
-std::wstring arquivoMapa() {
-    wchar_t p[MAX_PATH];
-    const std::wstring s(p, GetModuleFileNameW(nullptr, p, MAX_PATH));
-    return s.substr(0, s.find_last_of(L'\\') + 1) + L"teclas.txt";
-}
-}
-
 std::string escreverMapa(const Mapeamento& m) {
     std::ostringstream f;
     f << "geral|" << m.ligado << '|' << m.acender << '|' << m.prazo << '|' << m.cola << '|' << m.colaLugar << '|' << m.colaTamanho << '\n';
+    f << "dono|" << m.dono << '\n';
     for (const Macro& x : m.macros) {
         f << "macro|" << x.id << '|' << proteger(x.nome) << '|' << x.modo << '|' << x.vezes << '|' << x.rapida << '|';
         for (size_t i = 0; i < x.passos.size(); i++) f << (i ? "," : "") << x.passos[i].tipo << ':' << x.passos[i].valor;
@@ -126,6 +119,7 @@ Mapeamento lerMapa(const std::string& texto) {
         const auto t = [&](size_t i) { return i < c.size() ? abrirTexto(c[i]) : std::wstring{}; };
         if (c.empty()) continue;
         if (c[0] == "geral") { m.ligado = n(1); m.acender = n(2); m.prazo = std::clamp(n(3), 100, 500); if (c.size() > 6) { m.cola = n(4); m.colaLugar = std::clamp(n(5), 0, 2); m.colaTamanho = std::clamp(n(6), 0, 2); } }
+        else if (c[0] == "dono") m.dono = std::max(0, n(1));
         else if (c[0] == "macro" && m.macros.size() < 40) {
             Macro x{ n(1), t(2), {}, std::clamp(n(3), 0, 3), std::clamp(n(4), 1, 999), n(5) != 0 };
             if (c.size() > 6) for (const std::string& p : partir(c[6], ',')) {
@@ -139,6 +133,7 @@ Mapeamento lerMapa(const std::string& texto) {
             Acao a{ std::clamp(n(4), 0, acao::N_TIPOS - 1), n(5), n(6) & 15, n(7) != 0, t(8) };
             if ((a.tipo == acao::CAMADA || a.tipo == acao::TRAVA) && (a.codigo < 1 || a.codigo >= N_CAMADAS)) continue;
             if (a.tipo == acao::SOM && (a.codigo < 0 || a.codigo >= acao::N_SONS)) continue;
+            if (a.tipo == acao::PERFIL && a.codigo < 0) continue;
             m.perfis.back().camadas[n(1)][n(2)][n(3)] = a;
         }
     }
@@ -196,21 +191,9 @@ std::wstring paraAbrir(std::wstring t) {
     return L"https://" + t;
 }
 
-Mapeamento abrirMapa() {
-    std::ifstream f(arquivoMapa(), std::ios::binary);
-    std::stringstream s;
-    if (f) s << f.rdbuf();
-    return lerMapa(s.str());
-}
-void guardarMapa(const Mapeamento& m) {  // escreve ao lado e só depois troca: uma queda de luz não perde as teclas
-    const std::wstring f = arquivoMapa(), novo = f + L".novo";
-    {
-        std::ofstream s(novo, std::ios::binary | std::ios::trunc);
-        s << escreverMapa(m);
-        if (!s.flush()) return;
-    }
-    MoveFileExW(novo.c_str(), f.c_str(), MOVEFILE_REPLACE_EXISTING);
-}
+Mapeamento abrirMapa() { return lerMapa(lerArquivo(arquivoAoLado(L"teclas.txt"))); }
+void guardarMapa(const Mapeamento& m) { trocarArquivo(arquivoAoLado(L"teclas.txt"), escreverMapa(m)); }
+void passarTeclas(const Mapeamento& de, Mapeamento& para) { para.ligado = de.ligado; para.perfis = de.perfis; para.macros = de.macros; }
 
 namespace {
 constexpr int CAPS_ = 28;

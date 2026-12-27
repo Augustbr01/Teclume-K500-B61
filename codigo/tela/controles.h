@@ -19,6 +19,7 @@ public:
     void trocar(const Entrada& e) { e_ = e; mao_ = false; }  // para o que fica por cima de tudo
     const Entrada& mouse() const { return e_; }
     bool mao() const { return mao_; }
+    void escreverEm(uint32_t id) { foco_ = id; tudo_ = true; }  // como se a pessoa tivesse clicado e selecionado o texto todo
 
     bool sobre(uint32_t id, Caixa c) { const bool s = c.tem(e_.x, e_.y) && (!ativo_ || ativo_ == id); mao_ |= s; return s; }
     bool clique(uint32_t id, Caixa c);
@@ -38,7 +39,7 @@ private:
     Entrada e_;
     float dt_ = 0, tempo_ = 0;
     uint32_t ativo_ = 0, foco_ = 0;
-    bool mao_ = false;
+    bool mao_ = false, tudo_ = false;
     std::unordered_map<uint32_t, float> anima_;
     std::unordered_map<uint32_t, Hsv> tons_;
 };

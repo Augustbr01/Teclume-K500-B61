@@ -76,7 +76,19 @@ inline const std::vector<Paleta>& paletas() {
         { L"Still Moss", { 0x30D8A0, 0x98E040, 0x3090E0 } },
         { L"Still Ember", { 0xFF5C28, 0xE03860, 0xFFB030 } },
         { L"Minhas cores", {} },
+        { L"Álbum", {} },  // as cores da capa da música tocando
     };
     return p;
 }
-inline int minhasCores() { return static_cast<int>(paletas().size()) - 1; }
+inline int minhasCores() { return static_cast<int>(paletas().size()) - 2; }
+inline int coresDoAlbum() { return static_cast<int>(paletas().size()) - 1; }
+
+// A capa muda de uma vez quando muda a música; as luzes vão até ela aos poucos. São sempre três cores, para dar para misturar.
+inline Tons capaOuPadrao(const Tons& capa) { return capa.empty() ? Tons{ deHex(0x8A2CFF), deHex(0x10D8FF) } : capa; }
+inline void seguirCapa(Tons& agora, const Tons& capa, float dt) {
+    Tons alvo = capaOuPadrao(capa);
+    while (alvo.size() < 3) alvo.insert(alvo.begin() + 1, misturar(alvo.front(), alvo.back(), .5f));
+    alvo.resize(3);
+    if (agora.size() != 3) { agora = alvo; return; }
+    for (int i = 0; i < 3; i++) agora[i] = misturar(agora[i], alvo[i], 1 - std::exp(-dt / .6f));
+}

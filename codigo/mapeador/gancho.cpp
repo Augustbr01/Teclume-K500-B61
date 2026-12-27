@@ -87,9 +87,10 @@ void Gancho::atualizar() {
         m = m_;
         for (size_t i = 1; i < m->perfis.size(); i++) if (!_wcsicmp(m->perfis[i].programa.c_str(), programa_.c_str())) perfil = i;
     }
+    const bool outroDono = m->dono != mapa_.dono();
     mapa_.usar(m, perfil);
     if (gravando_) mapa_.soltarTudo();
-    if (!m->ligado) executor.parar();
+    if (!m->ligado || outroDono) executor.parar();
     const bool quer = instalar_ && (m->ligado || gravando_);
     // Refeito a cada troca de programa: o Windows pode soltar o gancho sem avisar se o PC engasgar.
     const HHOOK antigo = gancho_;

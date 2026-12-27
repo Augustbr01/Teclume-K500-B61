@@ -44,14 +44,14 @@ int conferir(const wchar_t* relatorio) {
     for (int m = 0; m < N_MODOS; m++) {
         double pior = 0, soma = 0;
         float maximo = 0, minimoMedio = 9, muda = 0;
-        for (int variante = 0; variante < 14; variante++) {
+        for (int variante = 0; variante < static_cast<int>(paletas().size()); variante++) {
             for (int vel : { 0, 50, 100 }) {
                 Efeitos ef;
                 Reacoes re;
                 Visual v;
                 v.modo = m; v.velocidade = vel; v.estiloMusica = variante % N_ESTILOS; v.reacao = variante % N_REACOES; v.corReacao = variante % 3;
-                Tons p;
-                if (variante == 13) for (int c : v.minhas) p.push_back(deHex(c)); else for (uint32_t c : paletas()[variante].cores) p.push_back(deHex(c));
+                v.paleta = variante;
+                const Tons p = tonsDe(v, { deHex(0xFF4D6D), deHex(0x6A4DFF) });
                 Luzes l{}, antes{}, tela{};
                 Som som;
                 float mediaTotal = 0;
@@ -150,6 +150,29 @@ int conferir(const wchar_t* relatorio) {
         if (r.estado != (ha ? Estado::SemConfirmar : Estado::SemTeclado) && r.estado != Estado::ProgramaOficialAberto) erro("a janela nao fica sabendo que falta confirmar");
     }
     std::fprintf(arq, "sem confirmar o modelo: teclado parecido %s, nenhum envio\n", ha ? "ligado" : "ausente");
+    // De uma capa para outra: sem pulo, qualquer que seja o número de cores, e chegando mesmo na nova
+    {
+        const std::vector<Tons> capas = { {}, { deHex(0xFF0000), deHex(0x0000FF) }, { deHex(0x00FF00), deHex(0xFFFF00), deHex(0xFF00FF) }, { deHex(0xFFFFFF), deHex(0x9CB8FF) }, {}, { deHex(0x102030) } };
+        const auto distancia = [](Luz p, Luz q) { return std::max({ std::abs(p.r - q.r), std::abs(p.g - q.g), std::abs(p.b - q.b) }); };
+        Tons agora;
+        seguirCapa(agora, capas[1], 1 / 60.f);
+        float pulo = 0, longe = 0;
+        for (const Tons& nova : capas) {
+            for (int q = 0; q < 300; q++) {
+                const Tons antes = agora;
+                seguirCapa(agora, nova, 1 / 60.f);
+                for (float onde = 0; onde < 1; onde += .05f) pulo = std::max(pulo, distancia(tom(antes, onde), tom(agora, onde)));
+            }
+            const Tons certa = capaOuPadrao(nova);
+            longe = std::max({ longe, distancia(agora.front(), certa.front()), distancia(agora.back(), certa.back()) });
+        }
+        std::fprintf(arq, "troca de capa: maior passo %.3f por quadro, chega a %.4f da cor certa\n", pulo, longe);
+        if (pulo > .04f || longe > .002f || agora.size() != 3) erro("troca de capa");
+        Visual v;
+        if (paletas()[minhasCores()].nome != std::wstring(L"Minhas cores") || minhasCores() != 13) erro("Minhas cores mudou de numero: arquivos antigos trocariam de cor");
+        v.paleta = coresDoAlbum();
+        if (tonsDe(v, capas[2]).size() != 3 || tonsDe(v, {}).size() != 2) erro("cores do album");
+    }
     std::fprintf(arq, "falhas: %d\n", falhas);
     std::fclose(arq);
     return falhas;
@@ -234,6 +257,7 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     Paginas p(m, g, false);
     if (!p.iniciar()) return 1;
     p.pagina = pagina;
+    for (const std::wstring& c : cliques) if (!c.rfind(L"perfis", 0)) porExemplos(p, std::clamp(_wtoi(c.c_str() + 6), 1, MAX_CONJUNTOS));
     m.comecar();
     ComPtr<IWICImagingFactory> wic;
     ComPtr<IWICBitmap> mapa;

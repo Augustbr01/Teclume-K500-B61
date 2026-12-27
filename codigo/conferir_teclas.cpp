@@ -118,6 +118,20 @@ int conferirTeclas(const wchar_t* relatorio) {
       v.camada(2, true, 92000); certo("cola: de volta, so o aviso", v.agora(92000) == Vez::AVISO);
       v.camada(0, false, 93000); v.camada(2, true, 94000); certo("cola: ligada de novo, mostra outra vez", v.agora(94000) == Vez::TECLADO); }
 
+    // Trocar de perfil com teclas apertadas: nada fica preso, e a tecla que pediu a troca não pede de novo por continuar apertada.
+    { Mapeamento um = com({ 0 }), dois = base;
+      um.dono = 1; dois.dono = 2;
+      um.perfis[0].camadas[0][A_][0] = dois.perfis[0].camadas[0][A_][0] = { acao::PERFIL, 0 };
+      Simula s(um);
+      s.tecla(W_, true); s.tecla(CAPS_T, true); s.tecla(I_, true); s.tecla(A_, true); s.tudo();
+      s.mapa.usar(std::make_shared<Mapeamento>(dois), 0); s.anotar();
+      igual("troca de perfil: solta a seta que estava apertada", s.tudo(), "-148 termina");
+      s.tecla(A_, true); s.tecla(A_, true); s.tecla(I_, true); igual("troca de perfil: segurar nao repete a troca", s.tudo(), "");
+      s.tecla(W_, true); s.tecla(W_, false); igual("troca de perfil: a tecla comum segue comum", s.tudo(), "+(W) -(W)");
+      s.tecla(A_, false); s.tecla(I_, false); s.tecla(CAPS_T, false); s.tudo();
+      s.toque(I_); igual("troca de perfil: solta e aperta, ja vale o novo", s.tudo(), "+(I) -(I)");
+      s.toque(A_); igual("troca de perfil: a tecla volta a pedir", s.tudo(), "comeca termina"); }
+
     // Sorteio: 60 mil apertos ao acaso, com trocas ao acaso. No fim, nenhuma tecla pode ficar presa.
     std::mt19937 dado(11);
     const auto sorte = [&](int n) { return static_cast<int>(dado() % n); };
@@ -149,6 +163,7 @@ int conferirTeclas(const wchar_t* relatorio) {
             s.mapa.evento(k, desce, s.t);
             dedo[k] = desce;
             contar();
+            if (sorte(120) == 0) { m.dono++; std::swap(m.perfis[0].camadas[0], m.perfis[0].camadas[1 + sorte(3)]); s.mapa.usar(std::make_shared<Mapeamento>(m), 0); contar(); }  // outro perfil no meio
         }
         for (int k = 0; k < 61; k++) if (dedo[k]) { s.mapa.evento(k, false, s.t += 3); contar(); }
         for (int n = 0; n < 700; n++) { s.mapa.passar(s.t += 1); contar(); }
@@ -195,6 +210,9 @@ int conferirTeclas(const wchar_t* relatorio) {
     mandar(B_, true); mandar(B_, false); Sleep(150); mandar(B_, true); mandar(B_, false); Sleep(80);
     { const std::string x = recebido(0); certo("Windows: macro que liga e desliga para e solta a tecla", !g.executor.tocando() && std::count(x.begin(), x.end(), '+') >= 2 && std::count(x.begin(), x.end(), '+') == std::count(x.begin(), x.end(), '-')); }
     certo("Windows: parada mesmo", recebido(150).empty());
+    m.dono = 7;
+    mandar(B_, true); mandar(B_, false); Sleep(60);
+    { const bool tocava = g.executor.tocando(); g.mudar(m); Sleep(120); const std::string x = recebido(0); certo("Windows: trocar de perfil para a macro que repete", tocava && !g.executor.tocando() && std::count(x.begin(), x.end(), '+') == std::count(x.begin(), x.end(), '-')); }
     g.gravar(true); Sleep(50);
     mandar(CAPS_T, true); mandar(A_, true); mandar(A_, false); mandar(CAPS_T, false);
     g.gravar(false); Sleep(50);
