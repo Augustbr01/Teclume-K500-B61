@@ -1,5 +1,6 @@
 #include "tela/cola.h"
 #include "nucleo/efeitos.h"
+#include "nucleo/idioma.h"
 #include "tela/paginas.h"
 #include <shellscalingapi.h>
 #include <chrono>
@@ -13,12 +14,12 @@ constexpr size_t LINHAS = 8;  // da legenda, em duas colunas
 // O que não cabe escrito na tecla vai embaixo: "A  Abre google.com".
 std::vector<std::pair<std::wstring, std::wstring>> legenda(const Mapeamento& m, int perfil, int camada) {
     std::vector<std::pair<std::wstring, std::wstring>> v;
-    constexpr const wchar_t* COMO[] = { L"", L" (segurar)", L" (2 toques)" };
+    constexpr const wchar_t* COMO[] = { L"{}", L"{} (segurar)", L"{} (2 toques)" };
     for (int k = 0; k < static_cast<int>(N_TECLAS); k++)
         for (int g = 0; g < acao::N_GESTOS; g++) {
             const Acao& a = m.perfis[perfil].camadas[camada][k][g];
             const bool precisa = a.tipo == acao::ABRIR || a.tipo == acao::TEXTO || a.tipo == acao::MACRO || a.tipo == acao::SOM || (g && a.tipo);
-            if (precisa && v.size() < LINHAS) v.emplace_back(nomeTecla(k, true) + COMO[g], porExtenso(a, m));
+            if (precisa && v.size() < LINHAS) v.emplace_back(trf(COMO[g], nomeTecla(k, true)), porExtenso(a, m));
         }
     return v;
 }
@@ -85,7 +86,7 @@ void Cola::desenhar(Pincel& p, D2D1_SIZE_F t, const Mapeamento& m, int perfil, i
         } else if (configurada(g)) {
             const Acao& a = g[0].tipo ? g[0] : g[1].tipo ? g[1] : g[2];
             const bool outra = a.tipo == acao::CAMADA || a.tipo == acao::TRAVA;
-            const std::wstring r = outra ? L"liga" : rotulo(a, m);
+            const std::wstring r = outra ? tr(L"liga") : rotulo(a, m);
             p.caixa(k[i], cor, 6 * s, .3f);
             p.borda(k[i], cor, 6 * s, 1.5f);
             p.texto(n, { k[i].x, k[i].y + 2 * s, k[i].w, 9 * s }, 6.5f * s, 0xC9CEDA, 500, Lado::Meio);

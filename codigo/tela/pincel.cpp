@@ -1,4 +1,5 @@
 #include "tela/pincel.h"
+#include "nucleo/idioma.h"
 #include <algorithm>
 #include <cmath>
 
@@ -91,8 +92,10 @@ IDWriteTextFormat* Pincel::letra(float tamanho, int peso, Lado lado, bool quebra
 void Pincel::texto(const std::wstring& s, Caixa c, float tamanho, uint32_t cor, int peso, Lado lado, bool quebrar) {
     IDWriteTextFormat* f = letra(tamanho, peso, lado, quebrar, false);
     if (!f || s.empty()) return;
+    const std::wstring t = naTela(s);
+    if (olho) { const auto m = medir(t, f, quebrar ? c.w : 4000); olho->push_back({ s, t, c, m.width, m.height, lado, quebrar }); }
     cor_->SetColor(D2D1::ColorF(cor));
-    rt_->DrawTextW(s.c_str(), static_cast<UINT32>(s.size()), f, { c.x, c.y, c.x + c.w, c.y + c.h }, cor_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    rt_->DrawTextW(t.c_str(), static_cast<UINT32>(t.size()), f, { c.x, c.y, c.x + c.w, c.y + c.h }, cor_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
 void Pincel::icone(wchar_t simbolo, Caixa c, float tamanho, uint32_t cor) {
     IDWriteTextFormat* f = letra(tamanho, 400, Lado::Meio, false, true);
@@ -100,10 +103,10 @@ void Pincel::icone(wchar_t simbolo, Caixa c, float tamanho, uint32_t cor) {
     cor_->SetColor(D2D1::ColorF(cor));
     rt_->DrawTextW(&simbolo, 1, f, { c.x, c.y, c.x + c.w, c.y + c.h }, cor_.Get());
 }
-float Pincel::largura(const std::wstring& s, float tamanho, int peso) {
+DWRITE_TEXT_METRICS Pincel::medir(const std::wstring& s, IDWriteTextFormat* f, float cabe) {
     Ptr<IDWriteTextLayout> l;
     DWRITE_TEXT_METRICS m{};
-    IDWriteTextFormat* f = letra(tamanho, peso, Lado::Esquerda, false, false);
-    if (f && SUCCEEDED(dw_->CreateTextLayout(s.c_str(), static_cast<UINT32>(s.size()), f, 4000, 100, &l))) l->GetMetrics(&m);
-    return m.widthIncludingTrailingWhitespace;
+    if (f && SUCCEEDED(dw_->CreateTextLayout(s.c_str(), static_cast<UINT32>(s.size()), f, cabe, 100, &l))) l->GetMetrics(&m);
+    return m;
 }
+float Pincel::largura(const std::wstring& s, float tamanho, int peso) { return medir(naTela(s), letra(tamanho, peso, Lado::Esquerda, false, false), 4000).widthIncludingTrailingWhitespace; }

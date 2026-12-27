@@ -41,7 +41,7 @@ public:
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE, MICROFONE, MODELO };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
@@ -66,6 +66,8 @@ private:
     std::wstring nomeMicrofone() const;
     void qualMicrofone(Caixa c);
     void qualTeclado(Caixa c);
+    void qualIdioma(Caixa c);
+    friend int conferirIdiomas(const wchar_t* relatorio, int tamanho);  // passa por todas as situações, sem depender de cliques
     void alterado(const Mapeamento& antes, bool guardaDesfazer);
     void desfazer();
     void verProntas(Caixa c);

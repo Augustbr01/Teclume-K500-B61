@@ -40,9 +40,12 @@ public:
     void fimRecorte() { rt_->PopAxisAlignedClip(); }
     void icone(wchar_t simbolo, Caixa c, float tamanho, uint32_t cor);
     float largura(const std::wstring& s, float tamanho, int peso = 400);
+    struct Medido { std::wstring pediu, mostrou; Caixa c; float w, h; Lado lado; bool quebrar; };
+    static inline std::vector<Medido>* olho = nullptr;  // só na conferência: tudo o que foi escrito e o tamanho que precisava
 
 private:
     template <class T> using Ptr = Microsoft::WRL::ComPtr<T>;
+    DWRITE_TEXT_METRICS medir(const std::wstring& s, IDWriteTextFormat* f, float cabe);
     IDWriteTextFormat* letra(float tamanho, int peso, Lado lado, bool quebrar, bool simbolos);
     Ptr<ID2D1Factory> d2d_;
     Ptr<IDWriteFactory> dw_;

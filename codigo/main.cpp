@@ -1,6 +1,7 @@
 // Teclume K500-B61: janela, ícone perto do relógio, atalhos e modos de conferência.
 #include "conferir.h"
 #include "entrada/digitacao.h"
+#include "nucleo/idioma.h"
 #include "nucleo/nome.h"
 #include "saida/inicio.h"
 #include "tela/cola.h"
@@ -28,7 +29,7 @@ Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> alvo;
 Entrada entrada;
 NOTIFYICONDATAW icone{};
 UINT barraRecriada = 0;
-int estadoMostrado = -1;
+int estadoMostrado = -1, idiomaMostrado = 0;
 bool escutando = false;
 std::array<bool, N_TECLAS> embaixo{};
 std::chrono::steady_clock::time_point ultimoQuadro;
@@ -38,13 +39,13 @@ float escala(HWND j) { return GetDpiForWindow(j) / 96.f; }
 
 void mostrarEstado(HWND j, bool novo = false) {
     const Estado e = motor->retrato().estado;
-    if (!novo && static_cast<int>(e) == estadoMostrado) return;
-    estadoMostrado = static_cast<int>(e);
+    if (!novo && static_cast<int>(e) == estadoMostrado && idioma() == idiomaMostrado) return;
+    estadoMostrado = static_cast<int>(e); idiomaMostrado = idioma();
     icone.cbSize = sizeof icone; icone.hWnd = j; icone.uID = 1;
     icone.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; icone.uCallbackMessage = AVISO_ICONE;
     icone.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(e == Estado::Funcionando ? 1 : 2), IMAGE_ICON,
                                                 GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-    wcscpy_s(icone.szTip, (NOME + std::wstring(e == Estado::Funcionando ? L""
+    wcscpy_s(icone.szTip, (NOME + tr(e == Estado::Funcionando ? L""
         : e == Estado::SemTeclado ? L": teclado não encontrado"
         : e == Estado::SemConfirmar ? L": abra e confirme o modelo do teclado"
         : e == Estado::ProgramaOficialAberto ? L": em pausa, feche o programa oficial"
@@ -82,20 +83,20 @@ void abrirMenu(HWND j) {
     const auto marca = [](bool m) -> UINT { return MF_STRING | (m ? MF_CHECKED : MF_UNCHECKED); };
     HMENU menu = CreatePopupMenu(), brilho = CreatePopupMenu(), modo = CreatePopupMenu();
     for (int b : { 100, 75, 50, 25, 10 }) AppendMenuW(brilho, marca(a.brilho == b), BRILHO_ + b, (std::to_wstring(b) + L"%").c_str());
-    for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca(a.visual.modo == m), MODO_ + m, MODOS[m].nome);
-    AppendMenuW(menu, MF_STRING, ABRIR, L"Abrir a janela");
+    for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca(a.visual.modo == m), MODO_ + m, tr(MODOS[m].nome).c_str());
+    AppendMenuW(menu, MF_STRING, ABRIR, tr(L"Abrir a janela").c_str());
     SetMenuDefaultItem(menu, ABRIR, FALSE);
-    AppendMenuW(menu, marca(a.ligado), LIGAR, L"Luzes ligadas");
-    AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, L"Trocas de tecla ligadas");
+    AppendMenuW(menu, marca(a.ligado), LIGAR, tr(L"Luzes ligadas").c_str());
+    AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, tr(L"Trocas de tecla ligadas").c_str());
     const int mudo = motor->retrato().microfoneMudo;
-    AppendMenuW(menu, marca(mudo == 1) | (mudo < 0 ? MF_GRAYED : 0), MICROFONE_, L"Microfone mudo");
+    AppendMenuW(menu, marca(mudo == 1) | (mudo < 0 ? MF_GRAYED : 0), MICROFONE_, tr(L"Microfone mudo").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Efeito");
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), L"Brilho");
-    AppendMenuW(menu, MF_STRING, SURPRESA, L"Me surpreenda");
-    AppendMenuW(menu, MF_STRING, FOCO, motor->retrato().foco < 0 ? L"Foco de 25 minutos" : L"Parar o foco");
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), tr(L"Efeito").c_str());
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), tr(L"Brilho das luzes").c_str());
+    AppendMenuW(menu, MF_STRING, SURPRESA, tr(L"Me surpreenda").c_str());
+    AppendMenuW(menu, MF_STRING, FOCO, tr(motor->retrato().foco < 0 ? L"Foco de 25 minutos" : L"Parar o foco").c_str());
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, SAIR, L"Sair");
+    AppendMenuW(menu, MF_STRING, SAIR, tr(L"Sair").c_str());
     POINT p;
     GetCursorPos(&p);
     SetForegroundWindow(j);  // sem isto, o menu não fecha ao clicar fora
@@ -208,9 +209,10 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
     case COMANDO_LUZ: comandoLuz(static_cast<int>(w)); return 0;
     case PROCURAR: {
         wchar_t caminho[1024]{};
+        const std::wstring z(1, L'\0'), tipos = tr(L"Programas e atalhos") + z + L"*.exe;*.lnk;*.bat;*.url" + z + tr(L"Todos os arquivos") + z + L"*.*" + z;
         OPENFILENAMEW o{ sizeof o };
         o.hwndOwner = j; o.lpstrFile = caminho; o.nMaxFile = 1024;
-        o.lpstrFilter = L"Programas e atalhos\0*.exe;*.lnk;*.bat;*.url\0Todos os arquivos\0*.*\0";
+        o.lpstrFilter = tipos.c_str();
         o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_NODEREFERENCELINKS | OFN_HIDEREADONLY;
         if (GetOpenFileNameW(&o)) paginas->arquivo(caminho);
         return 0;
@@ -257,7 +259,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (__argc > 2 && !wcscmp(__wargv[1], L"--teclas")) return conferirTeclas(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--som")) return conferirSom(__wargv[2]);
-    if (__argc > 2 && !wcscmp(__wargv[1], L"--cola")) return fotografarCola(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--cola")) return fotografarCola(__wargv[2], __argc > 3 ? _wtoi(__wargv[3]) : 1);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--idiomas")) return conferirIdiomas(__wargv[2], __argc > 3 ? _wtoi(__wargv[3]) : 0);
     if (__argc > 4 && !wcscmp(__wargv[1], L"--testar")) return testar(__wargv[2], _wtoi(__wargv[3]), std::vector<std::wstring>(__wargv + 4, __wargv + __argc));
     if (__argc > 4 && !wcscmp(__wargv[1], L"--foto")) return fotografar(__wargv[2], _wtoi(__wargv[3]), _wtoi(__wargv[4]), std::vector<std::wstring>(__wargv + 5, __wargv + __argc));
     if (__argc > 1 && !wcscmp(__wargv[1], L"--sair")) {
@@ -273,7 +276,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     inicioDoNomeAntigo();
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    motor = std::make_unique<Motor>(lerAjustes(), true);
+    const Ajustes guardados = lerAjustes();
+    usarIdioma(guardados.idioma);
+    motor = std::make_unique<Motor>(guardados, true);
     gancho = std::make_unique<Gancho>(true,
         [](int qual) { if (HWND j = janela) PostMessageW(j, COMANDO_LUZ, static_cast<WPARAM>(qual), 0); },
         [](const CamadaAtiva& c) {

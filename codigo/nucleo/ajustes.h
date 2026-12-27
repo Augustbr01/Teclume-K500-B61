@@ -52,6 +52,7 @@ struct Ajustes {
     int dormir = 10;                    // minutos parado; 0 = nunca
     bool noite = false;                 // das 23h às 7h
     int brilhoNoite = 30;
+    int idioma = 0;                     // 0 = o do Windows; os outros em idioma.h
     bool operator==(const Ajustes&) const = default;
 };
 

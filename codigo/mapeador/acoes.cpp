@@ -1,4 +1,5 @@
 #include "mapeador/acoes.h"
+#include "nucleo/idioma.h"
 #include <windows.h>
 #include <algorithm>
 #include <fstream>
@@ -33,8 +34,8 @@ const std::vector<Alvo>& alvos() {
 }
 
 std::wstring nomeAlvo(int codigo) {
-    for (const Alvo& a : alvos()) if (a.codigo == codigo) return a.nome;
-    return L"Tecla " + std::to_wstring(codigo);
+    for (const Alvo& a : alvos()) if (a.codigo == codigo) return tr(a.nome);
+    return trf(L"Tecla {}", std::to_wstring(codigo));
 }
 
 std::wstring rotulo(const Acao& a, const Mapeamento& m) {
@@ -50,12 +51,12 @@ std::wstring rotulo(const Acao& a, const Mapeamento& m) {
         if (a.mods & acao::WIN) s += L"Win+";
         return s + nomeAlvo(a.codigo);
     }
-    case acao::TEXTO: return L"Texto";
-    case acao::ABRIR: return L"Abrir";
-    case acao::MACRO: for (const Macro& x : m.macros) if (x.id == a.codigo) return x.nome; return L"Macro";
-    case acao::MOUSE: return BOTOES[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)];
-    case acao::LUZES: return LUZES_[std::clamp(a.codigo, 0, acao::N_LUZES - 1)];
-    case acao::SOM: return a.codigo == acao::PROG_MAIS ? L"Vol +" : a.codigo == acao::PROG_MENOS ? L"Vol −" : a.codigo == acao::PROG_MUDO ? L"Mudo" : L"Mic";
+    case acao::TEXTO: return tr(L"Texto");
+    case acao::ABRIR: return tr(L"Abrir");
+    case acao::MACRO: for (const Macro& x : m.macros) if (x.id == a.codigo) return cru(x.nome); return L"Macro";
+    case acao::MOUSE: return tr(BOTOES[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)]);
+    case acao::LUZES: return tr(LUZES_[std::clamp(a.codigo, 0, acao::N_LUZES - 1)]);
+    case acao::SOM: return tr(a.codigo == acao::PROG_MAIS ? L"Vol +" : a.codigo == acao::PROG_MENOS ? L"Vol −" : a.codigo == acao::PROG_MUDO ? L"Mudo" : L"Mic");
     case acao::CAMADA: return a.codigo ? L"Camada " + std::to_wstring(a.codigo) : L"Camada ?";
     case acao::TRAVA: return L"Trava " + std::to_wstring(a.codigo);
     }
@@ -223,7 +224,7 @@ const std::vector<Pronta>& prontas() {
     static const std::vector<Pronta> p = {
         { L"Setas no I J K L", L"Segure Caps Lock e use I J K L. O W A S D continua livre, até ao mesmo tempo.", true,
           { { 1, 22, tecla(CIMA) }, { 1, 35, tecla(ESQ) }, { 1, 36, tecla(BAIXO) }, { 1, 37, tecla(DIR) } } },
-        { L"Setas no canto direito", L"Shift, Alt, Menu e Ctrl da direita viram ↑ ← ↓ →, sem segurar nada.", false,
+        { L"Setas à direita", L"Shift, Alt, Menu e Ctrl da direita viram ↑ ← ↓ →, sem segurar nada.", false,
           { { 0, 52, tecla(CIMA) }, { 0, 57, tecla(ESQ) }, { 0, 59, tecla(BAIXO) }, { 0, 60, tecla(DIR) } } },
         { L"Setas travadas", L"Caps + Espaço liga e desliga as setas no I J K L, sem precisar segurar.", true,
           { { 1, 56, { acao::TRAVA, 2 } }, { 2, 22, tecla(CIMA) }, { 2, 35, tecla(ESQ) }, { 2, 36, tecla(BAIXO) }, { 2, 37, tecla(DIR) } } },

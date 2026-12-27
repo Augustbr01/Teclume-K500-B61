@@ -41,12 +41,10 @@ void mouse(int botao, bool desce) {
 }
 
 void escrever(std::wstring s) {
-    SYSTEMTIME h;
-    GetLocalTime(&h);
-    wchar_t data[16], hora[8];
-    swprintf_s(data, L"%02d/%02d/%04d", h.wDay, h.wMonth, h.wYear);
-    swprintf_s(hora, L"%02d:%02d", h.wHour, h.wMinute);
-    for (const auto& [de, para] : { std::pair<std::wstring, std::wstring>{ L"{data}", data }, { L"{hora}", hora } })
+    wchar_t data[80]{}, hora[80]{};  // no formato do Windows de quem usa: 27/12/2026 aqui, 12/27/2026 em outros
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, data, 80, nullptr);
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, hora, 80);
+    for (const auto& [de, para] : { std::pair<std::wstring, std::wstring>{ L"{data}", data }, { L"{date}", data }, { L"{fecha}", data }, { L"{hora}", hora }, { L"{time}", hora } })
         for (size_t p; (p = s.find(de)) != std::wstring::npos;) s.replace(p, de.size(), para);
     int n = 0;
     for (wchar_t c : s) {

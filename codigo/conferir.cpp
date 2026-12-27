@@ -1,4 +1,5 @@
 #include "conferir.h"
+#include "nucleo/idioma.h"
 #include "tela/cola.h"
 #include "tela/paginas.h"
 #include <wincodec.h>
@@ -223,6 +224,7 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     const auto pediu = [&](const wchar_t* p) { return std::find(cliques.begin(), cliques.end(), p) != cliques.end(); };
     const bool menor = pediu(L"menor"), pergunta = pediu(L"pergunta");  // "pergunta": como na primeira vez, com o teclado de verdade
     if (menor) { L = 1084; A = 781; }
+    usarIdioma(pediu(L"en") ? INGLES : pediu(L"es") ? ESPANHOL : PORTUGUES);
     Ajustes a;
     a.regras = { { L"jogo.exe", a.visual } };
     for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
@@ -254,7 +256,8 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
 }
 
 // A cola em três situações, sobre um fundo claro e um escuro para ver a transparência.
-int fotografarCola(const wchar_t* png) {
+int fotografarCola(const wchar_t* png, int qual) {
+    usarIdioma(qual);
     using Microsoft::WRL::ComPtr;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     constexpr UINT L = 1300, A = 1080;

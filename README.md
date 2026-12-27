@@ -1,6 +1,8 @@
 # Teclume K500-B61
 
-Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para Windows que controla as luzes ao vivo e troca a função das teclas.
+**Português** | [English](README.en.md)
+
+Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para Windows que controla as luzes ao vivo e troca a função das teclas. Funciona em português, inglês e espanhol.
 
 ![Página de efeitos, com o teclado desenhado e as luzes ao vivo](docs/efeitos.png)
 
@@ -37,6 +39,8 @@ Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para W
 3. Feche o programa oficial do teclado e abra `Teclume K500-B61.exe`.
 4. Confirme o modelo do teclado.
 
+O programa abre no idioma do Windows. Para trocar, clique no globo no alto dos **Ajustes**.
+
 O programa não tem assinatura digital, então o Windows pode mostrar um alerta ao abrir. Baixe só daqui. Se preferir não confiar no arquivo pronto, compile você mesmo.
 
 As trocas de tecla começam desligadas. Fechar a janela deixa o programa perto do relógio; para fechar de vez, clique com o botão direito no ícone e em **Sair**.
@@ -70,18 +74,20 @@ O resultado é `Teclume K500-B61.exe`, nesta pasta.
 
 ### Pastas do código
 
-- `nucleo`: cores, efeitos (no código, "modos") e ajustes
+- `nucleo`: cores, efeitos (no código, "modos"), ajustes e idiomas
 - `entrada`: tela, som, capa do álbum, teclas e uso do PC
 - `saida`: envio das cores ao teclado, volume dos programas, microfone e início com o Windows
 - `mapeador`: troca de teclas, combinações (no código, "camadas") e macros
 - `tela`: janela, controles e a cola na tela
-- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--som`, `--cola`, `--foto`, `--testar`, `--ouvir`)
+- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
 
-Em `--foto`, as páginas são numeradas na ordem do menu, de 0 a 7. `menor` usa o tamanho mínimo da janela e `pergunta` mostra a primeira abertura.
+Em `--foto`, as páginas são numeradas na ordem do menu, de 0 a 7. `menor` usa o tamanho mínimo da janela, `pergunta` mostra a primeira abertura, e `en` ou `es` troca o idioma.
 
 ### Se for mudar o código
 
 O único envio ao teclado fica em `codigo/saida/teclado.cpp`. Não acrescente outros comandos nem tire a pergunta do modelo: é isso que protege o teclado de outras pessoas.
+
+Para corrigir uma tradução ou pôr outro idioma, mude `codigo/nucleo/idioma.cpp` e rode `--idiomas relatorio.txt`. Ele passa por todas as páginas e lista os textos sem tradução ou que não cabem.
 
 ## Licença
 

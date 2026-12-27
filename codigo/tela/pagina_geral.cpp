@@ -1,5 +1,6 @@
 // As páginas gerais: por programa e ajustes.
 #include "tela/paginas.h"
+#include "nucleo/idioma.h"
 #include "saida/inicio.h"
 using namespace tema;
 
@@ -7,7 +8,7 @@ std::wstring nomePrograma(const std::wstring& arquivo) {
     std::wstring n = arquivo;
     if (n.size() > 4 && !_wcsicmp(n.c_str() + n.size() - 4, L".exe")) n.resize(n.size() - 4);
     if (!n.empty()) n[0] = static_cast<wchar_t>(towupper(n[0]));
-    return n;
+    return cru(n);
 }
 
 // Uma linha por programa, com as luzes e as teclas dele lado a lado.
@@ -145,6 +146,20 @@ void Paginas::qualTeclado(Caixa c) {
     p_.texto(a_.modelo == E_K500 ? L"Resposta de agora: sim. Trocou de teclado? Responda de novo." : a_.modelo == OUTRO_TECLADO ? L"Resposta de agora: não. As luzes do teclado não são tocadas." : L"Sem o sim, as luzes do teclado não são tocadas.",
              { x, by + 56, w, 20 }, 13, FRACO);
     p_.texto(L"Mudar teclas, macros e volume não dependem disso.", { x, by + 80, w, 20 }, 13, FRACO);
+}
+
+void Paginas::qualIdioma(Caixa c) {
+    p_.texto(L"Idioma", { c.x + 20, c.y + 16, c.w - 80, 26 }, 17, TEXTO, 700);
+    for (int i = 0; i < N_IDIOMAS; i++) {
+        const Caixa b{ c.x + 16, c.y + 60 + i * 40.f, c.w - 32, 36 };
+        const uint32_t id = nome(L"qualIdioma", i);
+        const bool esta = i == a_.idioma;
+        if (ui_.clique(id, b)) { usarIdioma(a_.idioma = i); janelinha_ = 0; }
+        p_.caixa(b, esta ? 0x2C2747 : RELEVO, 9, esta ? 1.f : .5f + .5f * ui_.anima(id, ui_.sobre(id, b) ? 1.f : 0.f));
+        if (esta) p_.borda(b, DESTAQUE, 9, 1.5f);
+        p_.texto(i ? nomeIdioma(i) : L"O mesmo do Windows", { b.x + 14, b.y, b.w - 130, b.h }, 14, TEXTO, esta ? 600 : 400);
+        if (!i) p_.texto(nomeIdioma(idiomaDoWindows()), { b.x + 14, b.y, b.w - 28, b.h }, 12.5f, FRACO, 400, Lado::Direita);
+    }
 }
 
 // Qual microfone as teclas cortam. Trocar aqui não muda o microfone usado pelos programas.

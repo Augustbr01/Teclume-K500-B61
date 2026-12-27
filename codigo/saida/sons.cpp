@@ -1,4 +1,5 @@
 #include "saida/sons.h"
+#include "nucleo/idioma.h"
 #include "nucleo/nome.h"
 #include "entrada/computador.h"
 #include <audiopolicy.h>
@@ -128,7 +129,7 @@ std::vector<MicrofoneLigado> microfones() {
         ComPtr<IAudioSessionEnumerator> e;
         LPWSTR id = nullptr;
         if (FAILED(todos->Item(i, &d)) || FAILED(d->GetId(&id))) continue;
-        MicrofoneLigado m{ id, L"Microfone sem nome" };
+        MicrofoneLigado m{ id, tr(L"Microfone sem nome") };
         CoTaskMemFree(id);
         PROPVARIANT v;
         PropVariantInit(&v);
@@ -141,7 +142,7 @@ std::vector<MicrofoneLigado> microfones() {
             AudioSessionState s = AudioSessionStateInactive;
             if (SUCCEEDED(e->GetSession(k, &c)) && SUCCEEDED(c->GetState(&s)) && s == AudioSessionStateActive) m.emUso = true;
         }
-        if (idPadrao && m.id == idPadrao) { l[0].nome = L"Padrão: " + m.nome; l[0].emUso = m.emUso; }
+        if (idPadrao && m.id == idPadrao) { l[0].nome = trf(L"Padrão: {}", m.nome); l[0].emUso = m.emUso; }
         l.push_back(m);
     }
     CoTaskMemFree(idPadrao);

@@ -1,4 +1,5 @@
 #include "entrada/som.h"
+#include "nucleo/idioma.h"
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
@@ -176,14 +177,14 @@ void Saidas::laco() {
             ComPtr<IAudioMeterInformation> m;
             LPWSTR id = nullptr;
             if (FAILED(ligadas->Item(i, &d)) || FAILED(d->GetId(&id))) continue;
-            SaidaDeSom s{ id, L"Saída sem nome", 0 };
+            SaidaDeSom s{ id, tr(L"Saída sem nome"), 0 };
             CoTaskMemFree(id);
             PROPVARIANT v;
             PropVariantInit(&v);
             if (SUCCEEDED(d->OpenPropertyStore(STGM_READ, &ficha)) && SUCCEEDED(ficha->GetValue(PKEY_Device_DeviceDesc, &v)) && v.vt == VT_LPWSTR) s.nome = v.pwszVal;
             PropVariantClear(&v);
             d->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, &m);
-            if (idPadrao && s.id == idPadrao) { nova[0].nome = L"Padrão: " + s.nome; medidor[0] = m; }
+            if (idPadrao && s.id == idPadrao) { nova[0].nome = trf(L"Padrão: {}", s.nome); medidor[0] = m; }
             nova.push_back(s);
             medidor.push_back(m);
         }

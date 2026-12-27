@@ -1,5 +1,6 @@
 #include "nucleo/ajustes.h"
 #include "nucleo/cor.h"
+#include "nucleo/idioma.h"
 #include <windows.h>
 #include <sstream>
 
@@ -66,6 +67,7 @@ Ajustes lerAjustes() {
     a.dormir = num(L"dormir", a.dormir, 0, 240);
     a.noite = num(L"noite", a.noite, 0, 1);
     a.brilhoNoite = num(L"brilhoNoite", a.brilhoNoite, 0, 100);
+    a.idioma = num(L"idioma", a.idioma, IDIOMA_AUTO, N_IDIOMAS - 1);
     const auto d = numeros(texto(L"luzes", L"desenho"));
     for (size_t i = 0; i < std::min(d.size(), N_TECLAS); i++) a.desenho[i] = static_cast<uint32_t>(d[i]) & 0xFFFFFF;
     if (d.empty()) for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
@@ -105,7 +107,7 @@ void salvarAjustes(const Ajustes& a) {
     num(L"ligado", a.ligado); num(L"modelo", a.modelo); num(L"brilho", a.brilho); num(L"fluidez", a.fluidez);
     por(L"visual", escrever(a.visual));
     num(L"caps", a.caps); num(L"volume", a.barraVolume); num(L"bloqueado", a.apagarBloqueado);
-    num(L"dormir", a.dormir); num(L"noite", a.noite); num(L"brilhoNoite", a.brilhoNoite);
+    num(L"dormir", a.dormir); num(L"noite", a.noite); num(L"brilhoNoite", a.brilhoNoite); num(L"idioma", a.idioma);
     std::wstring d;
     for (uint32_t c : a.desenho) d += (d.empty() ? L"" : L",") + std::to_wstring(c);
     por(L"desenho", d);

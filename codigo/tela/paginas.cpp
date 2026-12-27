@@ -1,5 +1,6 @@
 #include "tela/paginas.h"
 #include "entrada/digitacao.h"
+#include "nucleo/idioma.h"
 #include "saida/inicio.h"
 using namespace tema;
 
@@ -38,14 +39,14 @@ void surpreender(Ajustes& a) {
 
 std::wstring nomeTecla(int k, bool longo) {
     const std::string n = TECLAS[k].nome;
-    if (n == "Space") return L"Espaço";
-    if (n == "App") return L"Menu";
+    if (n == "Space") return tr(L"Espaço");
+    if (n == "App") return tr(L"Menu");
     if (n == "CapsLock") return longo ? L"Caps Lock" : L"CapsLock";
     if (n == "Backspace") return longo ? L"Backspace" : L"Back";
     std::wstring w(n.begin(), n.end());
     if (n.size() < 3 || (n[0] != 'L' && n[0] != 'R') || n[1] < 'A' || n[1] > 'Z') return w;
     w.erase(0, 1);
-    return longo && w != L"Win" ? w + (n[0] == 'L' ? L" esquerdo" : L" direito") : w;
+    return longo && w != L"Win" ? trf(n[0] == 'L' ? L"{} esquerdo" : L"{} direito", w) : w;
 }
 
 bool Paginas::iniciar() {
@@ -63,7 +64,7 @@ void Paginas::guardarJa() {
 }
 
 std::wstring Paginas::resumo(const Visual& v) const {
-    return MODOS[v.modo].nome + (MODOS[v.modo].paleta ? std::wstring(L" · ") + paletas()[v.paleta].nome : L"");
+    return tr(MODOS[v.modo].nome) + (MODOS[v.modo].paleta ? L" · " + tr(paletas()[v.paleta].nome) : L"");
 }
 
 void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e, float dt) {
@@ -187,7 +188,7 @@ void Paginas::cabecalho(Caixa c) {
         { L"Modelos prontos", L"Um clique e já funciona. Passe o mouse em um modelo para ver as teclas dele no desenho." },
         { L"Macros", L"Grave uma sequência de teclas e toque tudo com uma só." },
         { L"Por programa", L"Luzes e teclas que mudam sozinhas quando um programa está na frente." },
-        { L"Ajustes", L"Luzes, teclas, som, atalhos e início com o Windows." },
+        { L"Ajustes", L"Luzes, teclas, som, atalhos, idioma e início com o Windows." },
     };
     const bool deLuz = pagina <= POR_TECLA, deTecla = pagina >= MUDAR && pagina <= MACROS, parado = deTecla && !mapa_.ligado && temTrocas();
     p_.texto(T[pagina].nome, { c.x, c.y, 400, 30 }, 22, TEXTO, 700);
@@ -219,13 +220,14 @@ void Paginas::cabecalho(Caixa c) {
         }
     }
     if (pagina == MUDAR || pagina == PRONTOS)
-        if (acao(nome(L"onde"), L"Vale em: " + (perfil_ ? nomePrograma(mapa_.perfis[perfil_].programa) : std::wstring(L"todos os programas")), 0xECAA)) janelinha_ = ONDE;
+        if (acao(nome(L"onde"), trf(L"Vale em: {}", perfil_ ? nomePrograma(mapa_.perfis[perfil_].programa) : tr(L"todos os programas")), 0xECAA)) janelinha_ = ONDE;
+    if (pagina == AJUSTES && acao(nome(L"idioma"), nomeIdioma(idioma()), 0xE774)) janelinha_ = IDIOMA;
     if ((deTecla || pagina == PROGRAMAS) && !desfazer_.empty() && acao(nome(L"desfazer"), L"Desfazer", 0xE7A7)) desfazer();
 }
 
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
-    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : 460.f);
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : 460.f);
     const Caixa c{ (L - w) / 2, (A - h) / 2, w, h };
     p_.caixa({ 0, 0, L, A }, 0x000000, 0, .62f);
     p_.caixa(c, PAINEL, 16);
@@ -236,6 +238,7 @@ void Paginas::abrirJanelinha(float L, float A) {
     if (janelinha_ == SOM) somDeOnde(c);
     else if (janelinha_ == MICROFONE) qualMicrofone(c);
     else if (janelinha_ == MODELO) qualTeclado(c);
+    else if (janelinha_ == IDIOMA) qualIdioma(c);
     else ondeVale(c);
     p_.caixa(x, RELEVO, 8, ui_.anima(id, ui_.sobre(id, x) ? 1.f : 0.f));
     p_.icone(0xE711, x, 13, FRACO);
@@ -374,7 +377,7 @@ void Paginas::escolhas(Caixa c) {
             p_.degrade(b, cores, 8);
             if (i == v.paleta) { p_.borda({ b.x - 3, b.y - 3, b.w + 6, b.h + 6 }, 0xFFFFFF, 10, 2); }
         }
-        p_.texto(L"Cores: " + std::wstring(paletas()[sobre].nome), { x, y - 4, lado, 20 }, 13, FRACO);
+        p_.texto(trf(L"Cores: {}", tr(paletas()[sobre].nome)), { x, y - 4, lado, 20 }, 13, FRACO);
     }
     if (n.velocidade) {
         const wchar_t* ritmo = v.velocidade < 20 ? L"Bem lenta" : v.velocidade < 42 ? L"Lenta" : v.velocidade < 60 ? L"Normal" : v.velocidade < 82 ? L"Rápida" : L"Bem rápida";
@@ -415,8 +418,8 @@ void Paginas::escolhas(Caixa c) {
         std::vector<Pincel::Parada> cores;
         for (const Luz& l : r_.faixa.cores) cores.push_back({ paraHex(l), 1 });
         p_.degrade({ meio, y, dir, 44 }, cores, 10);
-        p_.texto(r_.faixa.titulo.empty() ? L"Nada tocando agora" : r_.faixa.titulo, { meio, y + 54, dir, 22 }, 15, TEXTO, 600);
-        p_.texto(r_.faixa.titulo.empty() ? L"Toque algo no Spotify ou no navegador" : r_.faixa.artista, { meio, y + 76, dir, 20 }, 13, FRACO);
+        p_.texto(r_.faixa.titulo.empty() ? L"Nada tocando agora" : cru(r_.faixa.titulo), { meio, y + 54, dir, 22 }, 15, TEXTO, 600);
+        p_.texto(r_.faixa.titulo.empty() ? L"Toque algo no Spotify ou no navegador" : cru(r_.faixa.artista), { meio, y + 76, dir, 20 }, 13, FRACO);
         break;
     }
     case CALOR:
@@ -472,7 +475,7 @@ void Paginas::reacoes(Caixa c) {
     y += 200;
     p_.texto(L"Tempo de foco", { x, y, l, 22 }, 15, TEXTO, 600);
     p_.texto(r_.foco < 0 ? L"As teclas de 1 a = enchem até o fim do tempo."
-                         : L"Faltam " + std::to_wstring(static_cast<int>(std::ceil(r_.focoMinutos))) + L" min", { x, y + 22, l, 20 }, 13, FRACO);
+                         : trf(L"Faltam {} min", std::to_wstring(static_cast<int>(std::ceil(r_.focoMinutos)))), { x, y + 22, l, 20 }, 13, FRACO);
     if (r_.foco >= 0) { p_.caixa({ x, y + 50, l, 6 }, 0x343946, 3); p_.caixa({ x, y + 50, std::max(6.f, l * r_.foco), 6 }, 0x3DDC97, 3); }
     const float b = (l - 20) / 3;
     int i = 0;
@@ -492,7 +495,7 @@ void Paginas::porTecla(Caixa c) {
         if (escolhidas_[i]) { if (!n++) primeira = i; }
         mudadas += a_.teclas[i].mudada();
     }
-    p_.texto(n ? std::to_wstring(n) + (n == 1 ? L" tecla escolhida" : L" teclas escolhidas") : L"Escolha as teclas no desenho", { um.x + 20, um.y, 270, um.h }, 15, TEXTO, 600);
+    p_.texto(n ? trf(n == 1 ? L"{} tecla escolhida" : L"{} teclas escolhidas", std::to_wstring(n)) : L"Escolha as teclas no desenho", { um.x + 20, um.y, 270, um.h }, 15, TEXTO, 600);
     struct Grupo { const wchar_t* nome; float largura; bool (*serve)(size_t); };
     constexpr Grupo GRUPOS[] = {
         { L"W A S D", 76, [](size_t i) { return i == 16 || (i >= 29 && i <= 31); } },
@@ -515,7 +518,7 @@ void Paginas::porTecla(Caixa c) {
         p_.icone(0xE7C9, { c.x, y + h / 2 - 70, c.w, 40 }, 32, DESTAQUE);
         p_.texto(L"Clique em uma tecla ou arraste por várias", { c.x, y + h / 2 - 22, c.w, 26 }, 17, TEXTO, 600, Lado::Meio);
         p_.texto(L"Depois escolha a luz delas e o que acontece quando você aperta.", { c.x, y + h / 2 + 4, c.w, 22 }, 13, FRACO, 400, Lado::Meio);
-        if (mudadas) p_.texto(std::to_wstring(mudadas) + (mudadas == 1 ? L" tecla já tem ajuste próprio (bolinha branca)." : L" teclas já têm ajuste próprio (bolinha branca)."), { c.x, y + h / 2 + 34, c.w, 22 }, 13, FRACO, 400, Lado::Meio);
+        if (mudadas) p_.texto(trf(mudadas == 1 ? L"{} tecla já tem ajuste próprio (bolinha branca)." : L"{} teclas já têm ajuste próprio (bolinha branca).", std::to_wstring(mudadas)), { c.x, y + h / 2 + 34, c.w, 22 }, 13, FRACO, 400, Lado::Meio);
         return;
     }
     const PorTecla agora = a_.teclas[primeira];

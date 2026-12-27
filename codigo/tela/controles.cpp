@@ -1,4 +1,5 @@
 #include "tela/controles.h"
+#include "nucleo/idioma.h"
 using namespace tema;
 
 namespace {
@@ -86,10 +87,10 @@ bool Controles::campo(uint32_t id, Caixa c, std::wstring& t, const std::wstring&
     const bool foco = foco_ == id;
     p_.caixa(c, FUNDO, 9);
     p_.borda(c, foco ? DESTAQUE : BORDA, 9, foco ? 1.5f : 1.f);
-    const float l = p_.largura(t, 14), sobra = std::max(0.f, l - (c.w - 26));  // texto comprido: mostra o fim
+    const float l = p_.largura(cru(t), 14), sobra = std::max(0.f, l - (c.w - 26));  // texto comprido: mostra o fim
     p_.recortar({ c.x + 10, c.y, c.w - 20, c.h });
     if (t.empty() && !foco) p_.texto(dica, { c.x + 12, c.y, c.w - 24, c.h }, 14, 0x6B7080);
-    else p_.texto(t, { c.x + 12 - sobra, c.y, l + 20, c.h }, 14, TEXTO);
+    else p_.texto(cru(t), { c.x + 12 - sobra, c.y, l + 20, c.h }, 14, TEXTO);
     if (foco && std::fmod(tempo_, 1.f) < .55f) p_.caixa({ c.x + 13 + l - sobra, c.y + 9, 1.5f, c.h - 18 }, TEXTO);
     p_.fimRecorte();
     return t != antes;
@@ -99,7 +100,7 @@ bool Controles::ficha(uint32_t id, Caixa c, const std::wstring& texto, bool marc
     const bool foi = clique(id, c);
     p_.caixa(c, marcada ? 0x2C2747 : entre(RELEVO, 0x2B303C, anima(id, sobre(id, c) ? 1.f : 0.f)), 8);
     if (marcada) p_.borda(c, DESTAQUE, 8, 1.5f);
-    p_.texto(texto, { c.x + 4, c.y, c.w - 8, c.h }, 12.5f, marcada ? TEXTO : 0xBFC4D0, marcada ? 600 : 400, Lado::Meio);
+    p_.texto(texto, { c.x + 2, c.y, c.w - 4, c.h }, 12.5f, marcada ? TEXTO : 0xBFC4D0, marcada ? 600 : 400, Lado::Meio);
     return foi;
 }
 
