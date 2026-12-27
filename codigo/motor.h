@@ -8,7 +8,7 @@
 #include <mutex>
 #include <thread>
 
-enum class Estado { Desligado, Funcionando, SemTeclado, ProgramaOficialAberto };
+enum class Estado { Desligado, Funcionando, SemTeclado, ProgramaOficialAberto, SemConfirmar };
 
 struct Retrato {  // o que a janela mostra
     Luzes luzes{};

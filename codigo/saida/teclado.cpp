@@ -8,7 +8,9 @@
 /* SEGURANÇA: só existe um tipo de envio neste programa, o pacote de cores do modo música.
    Ele é temporário: quando os envios param, o teclado volta sozinho ao efeito salvo.
    Nada aqui grava configurações nem toca no firmware, e não deve passar a tocar: outros
-   teclados com este mesmo código USB já foram inutilizados por comandos errados. */
+   teclados com este mesmo código USB já foram inutilizados por comandos errados.
+   O teclado se apresenta só como "Gaming Keyboard", então o programa não tem como saber o modelo:
+   quem usa precisa confirmar que é um K500-B61 antes do primeiro envio. */
 namespace {
 constexpr USHORT FABRICANTE = 0x258A, PRODUTO = 0x0049;
 constexpr USHORT TAMANHO = 382;                               // relatório + cabeçalho + 126 x RGB
@@ -58,8 +60,11 @@ std::wstring acharCanal() {
 }
 }
 
-bool Teclado::abrir() {
+bool Teclado::parecido() { return !acharCanal().empty(); }
+
+bool Teclado::abrir(bool modeloConfirmado) {
     fechar();
+    if (!modeloConfirmado) return false;
     const std::wstring caminho = acharCanal();
     if (caminho.empty()) return false;
     canal_ = CreateFileW(caminho.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);

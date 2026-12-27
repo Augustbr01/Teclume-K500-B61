@@ -129,6 +129,24 @@ std::wstring Paginas::nomeMicrofone() const {
     return a_.microfone.empty() ? L"Padrão do Windows" : L"Escolhido, mas desligado";
 }
 
+// O teclado não diz o modelo ao Windows. Sem um "sim" aqui, nenhuma cor é enviada.
+void Paginas::qualTeclado(Caixa c) {
+    const float x = c.x + 24, w = c.w - 48;
+    p_.texto(L"O seu teclado é o Machenike K500-B61?", { x, c.y + 18, w - 30, 28 }, 18, TEXTO, 700);
+    p_.texto(L"O teclado não informa o modelo ao programa. Confira na caixa ou na etiqueta embaixo dele.", { x, c.y + 54, w, 40 }, 13.5f, 0xBFC4D0, 400, Lado::Esquerda, true);
+    const Caixa aviso{ x, c.y + 104, w, 76 };
+    p_.caixa(aviso, 0xFFB13D, 10, .1f);
+    p_.icone(0xE7BA, { aviso.x + 12, aviso.y + 12, 24, 24 }, 17, 0xFFB13D);
+    p_.texto(L"Só responda sim se tiver certeza. As luzes foram testadas apenas nesse modelo, e teclados parecidos já pararam de funcionar com comandos errados de outros programas.",
+             { aviso.x + 46, aviso.y + 11, aviso.w - 60, 60 }, 13, 0xE6DCC8, 400, Lado::Esquerda, true);
+    const float bw = (w - 10) / 2, by = c.y + 196;
+    if (ui_.botao(nome(L"eK500"), { x, by, bw, 42 }, L"Sim, é o K500-B61")) { a_.modelo = E_K500; janelinha_ = 0; }
+    if (ui_.botao(nome(L"outroTeclado"), { x + bw + 10, by, bw, 42 }, L"Não, ou não sei")) { a_.modelo = OUTRO_TECLADO; janelinha_ = 0; }
+    p_.texto(a_.modelo == E_K500 ? L"Resposta de agora: sim. Trocou de teclado? Responda de novo." : a_.modelo == OUTRO_TECLADO ? L"Resposta de agora: não. As luzes do teclado não são tocadas." : L"Sem o sim, as luzes do teclado não são tocadas.",
+             { x, by + 56, w, 20 }, 13, FRACO);
+    p_.texto(L"Mudar teclas, macros e volume não dependem disso.", { x, by + 80, w, 20 }, 13, FRACO);
+}
+
 // Qual microfone as teclas cortam. Trocar aqui não muda o microfone usado pelos programas.
 void Paginas::qualMicrofone(Caixa c) {
     querSons_ = true;

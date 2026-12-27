@@ -65,7 +65,7 @@ void Motor::laco() {
         Cada oficialCada{ 2000 }, telaCada{ 500 }, usoCada{ 500 }, volumeCada{ 80 }, programaCada{ 400 }, tecladoCada{ 2000 }, microfoneCada{ 200 }, microfoneDevagar{ 1500 };
         std::vector<std::wstring> recentes;
         std::wstring programa;
-        bool oficial = false;
+        bool oficial = false, parecido = false;
         int modoAntes = -1, errosSeguidos = 0, envios = 0, erros = 0;
         double msEnvios = 0;
         int microfoneMudo = -1;
@@ -199,9 +199,13 @@ void Motor::laco() {
             }
 
             Estado estado = !aj.ligado ? Estado::Desligado : oficial ? Estado::ProgramaOficialAberto : Estado::Funcionando;
-            if (!ativo) teclado.fechar();
-            else if (enviar_) {
-                if (!teclado.aberto() && tecladoCada.hora()) teclado.abrir();
+            const bool confirmado = aj.modelo == E_K500;
+            if (!ativo || !confirmado) teclado.fechar();
+            if (ativo && enviar_ && !confirmado) {  // só olha se há um teclado parecido, para a janela poder perguntar
+                if (tecladoCada.hora()) parecido = Teclado::parecido();
+                estado = parecido ? Estado::SemConfirmar : Estado::SemTeclado;
+            } else if (ativo && enviar_) {
+                if (!teclado.aberto() && tecladoCada.hora()) teclado.abrir(confirmado);
                 if (!teclado.aberto()) estado = Estado::SemTeclado;
                 else if (!(quadro == enviado) || ms(ultimoEnvio) > REENVIO) {
                     const auto t = Relogio::now();

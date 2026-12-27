@@ -50,6 +50,7 @@ Ajustes lerAjustes() {
     };
     Ajustes a;
     a.ligado = num(L"ligado", a.ligado, 0, 1);
+    a.modelo = num(L"modelo", a.modelo, NAO_PERGUNTADO, OUTRO_TECLADO);
     a.brilho = num(L"brilho", a.brilho, 5, 100);
     a.fluidez = num(L"fluidez", a.fluidez, 30, 60);
     const std::wstring visual = texto(L"luzes", L"visual");
@@ -101,7 +102,7 @@ void salvarAjustes(const Ajustes& a) {
     }
     const auto por = [&](const wchar_t* k, const std::wstring& v) { WritePrivateProfileStringW(L"luzes", k, v.c_str(), f.c_str()); };
     const auto num = [&](const wchar_t* k, int v) { por(k, std::to_wstring(v)); };
-    num(L"ligado", a.ligado); num(L"brilho", a.brilho); num(L"fluidez", a.fluidez);
+    num(L"ligado", a.ligado); num(L"modelo", a.modelo); num(L"brilho", a.brilho); num(L"fluidez", a.fluidez);
     por(L"visual", escrever(a.visual));
     num(L"caps", a.caps); num(L"volume", a.barraVolume); num(L"bloqueado", a.apagarBloqueado);
     num(L"dormir", a.dormir); num(L"noite", a.noite); num(L"brilhoNoite", a.brilhoNoite);

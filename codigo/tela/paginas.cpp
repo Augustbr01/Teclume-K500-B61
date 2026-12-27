@@ -75,6 +75,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     a_ = motor_.ajustes();
     r_ = motor_.retrato();
     const Ajustes antes = a_;
+    if (!perguntou_ && !janelinha_ && r_.estado == Estado::SemConfirmar && a_.modelo == NAO_PERGUNTADO) { perguntou_ = true; janelinha_ = MODELO; }
     rt->Clear(D2D1::ColorF(FUNDO));
 
     const int era = pagina;
@@ -165,7 +166,12 @@ void Paginas::lateral(float A) {
     const Situacao s = r_.estado == Estado::Funcionando ? Situacao{ 0x3DDC97, L"Teclado conectado" }
         : r_.estado == Estado::SemTeclado ? Situacao{ 0xFF5470, L"Teclado não encontrado" }
         : r_.estado == Estado::ProgramaOficialAberto ? Situacao{ 0xFFB13D, L"Em pausa: feche o programa oficial do teclado" }
+        : r_.estado == Estado::SemConfirmar ? Situacao{ 0xFFB13D, L"Falta confirmar o modelo do teclado" }
         : Situacao{ 0x6B7080, L"Luzes desligadas" };
+    const Caixa situacao{ 12, A - 51, 196, 40 };
+    const uint32_t idSituacao = nome(L"situacao");
+    if (ui_.clique(idSituacao, situacao)) janelinha_ = MODELO;
+    p_.caixa(situacao, RELEVO, 9, .5f * ui_.anima(idSituacao, ui_.sobre(idSituacao, situacao) ? 1.f : 0.f));
     p_.circulo(27, A - 41, 4, s.cor);
     p_.texto(s.texto, { 39, A - 49, 165, 36 }, 12, FRACO, 400, Lado::Esquerda, true);
 }
@@ -185,7 +191,9 @@ void Paginas::cabecalho(Caixa c) {
     };
     const bool deLuz = pagina <= POR_TECLA, deTecla = pagina >= MUDAR && pagina <= MACROS, parado = deTecla && !mapa_.ligado && temTrocas();
     p_.texto(T[pagina].nome, { c.x, c.y, 400, 30 }, 22, TEXTO, 700);
-    if (deLuz && !a_.ligado) p_.texto(L"As luzes estão desligadas.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
+    const bool semModelo = deLuz && r_.estado == Estado::SemConfirmar;
+    if (semModelo) p_.texto(L"O teclado ainda não acende: falta confirmar o modelo. Aqui você só vê a prévia.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
+    else if (deLuz && !a_.ligado) p_.texto(L"As luzes estão desligadas.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
     else if (parado) p_.texto(L"As trocas de tecla estão desligadas: nada disto vale até você ligar.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
     else p_.texto(T[pagina].frase, { c.x, c.y + 32, c.w, 20 }, 13.5f, FRACO);
 
@@ -198,6 +206,7 @@ void Paginas::cabecalho(Caixa c) {
         return foi;
     };
     if (deLuz && !a_.ligado && acao(nome(L"ligarLuz"), L"Ligar as luzes", 0xE7E8, true)) a_.ligado = true;
+    if (semModelo && acao(nome(L"confirmar"), L"Confirmar o teclado", 0xE765, true)) janelinha_ = MODELO;
     if (parado && acao(nome(L"ligarTroca"), L"Ligar as trocas", 0xE7E8, true)) mapa_.ligado = true;
     if (pagina == EFEITOS) {
         if (acao(nome(L"surpresa"), L"Me surpreenda", 0xE8B1)) surpreender(a_);
@@ -216,7 +225,7 @@ void Paginas::cabecalho(Caixa c) {
 
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
-    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : 460.f);
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : 460.f);
     const Caixa c{ (L - w) / 2, (A - h) / 2, w, h };
     p_.caixa({ 0, 0, L, A }, 0x000000, 0, .62f);
     p_.caixa(c, PAINEL, 16);
@@ -226,6 +235,7 @@ void Paginas::abrirJanelinha(float L, float A) {
     const bool fecha = ui_.clique(id, x) || (ui_.mouse().apertou && !c.tem(ui_.mouse().x, ui_.mouse().y)) || ui_.mouse().texto.find(L'\x1b') != std::wstring::npos;
     if (janelinha_ == SOM) somDeOnde(c);
     else if (janelinha_ == MICROFONE) qualMicrofone(c);
+    else if (janelinha_ == MODELO) qualTeclado(c);
     else ondeVale(c);
     p_.caixa(x, RELEVO, 8, ui_.anima(id, ui_.sobre(id, x) ? 1.f : 0.f));
     p_.icone(0xE711, x, 13, FRACO);

@@ -2,7 +2,8 @@
 luzes.ini
 teclas.txt
 *.novo
-# O que sai da compilação
+# O que sai da compilação e o arquivo para baixar
+publicar/
 *.exe
 *.obj
 *.res

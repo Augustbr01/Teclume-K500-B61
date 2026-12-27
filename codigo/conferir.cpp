@@ -83,7 +83,7 @@ int conferir(const wchar_t* relatorio) {
     // Guardar e ler de volta tem que dar exatamente o mesmo.
     Ajustes a = lerAjustes();
     a.visual.modo = LAVA; a.visual.minhas = { 0x123456, 0xFFFFFF, 0 }; a.brilho = 37; a.noite = true; a.dormir = 30; a.fluidez = 60; a.paletaDoModo[FOGO] = 12;
-    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.microfone = L"{0.0.1.00000000}.{exemplo}"; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
+    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.microfone = L"{0.0.1.00000000}.{exemplo}"; a.modelo = OUTRO_TECLADO; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
     salvarAjustes(a);
     if (!(lerAjustes() == a)) erro("os ajustes voltaram diferentes do arquivo");
     a.regras.pop_back();
@@ -132,6 +132,23 @@ int conferir(const wchar_t* relatorio) {
     const Tons t = coresDaCapa(capa);
     if (t.size() != 2 || t[0].r < .9f || t[1].b < .9f) erro("cores da capa trocadas");
     if (coresDaCapa(std::vector<unsigned char>(9216, 128)).size() != 2) erro("capa cinza sem cor de reserva");
+    // Sem a confirmação do modelo, nada pode sair para o teclado. Aqui o envio está ligado de verdade: quem segura é a trava.
+    if (Ajustes{}.modelo != NAO_PERGUNTADO) erro("instalacao nova ja nasce confirmada");
+    if (Teclado canal; canal.abrir(false) || canal.aberto() || canal.enviar({})) erro("canal abriu sem confirmacao");
+    const bool ha = Teclado::parecido();
+    for (int resposta : { NAO_PERGUNTADO, OUTRO_TECLADO }) {
+        Ajustes b;
+        b.modelo = resposta; b.dormir = 0; b.apagarBloqueado = false;
+        escolherModo(b, AURORA);
+        Motor m(b, true);
+        m.comecar();
+        Sleep(2600);
+        const Retrato r = m.retrato();
+        m.parar();
+        if (r.envios || r.erros) erro("enviou cores sem confirmacao");
+        if (r.estado != (ha ? Estado::SemConfirmar : Estado::SemTeclado) && r.estado != Estado::ProgramaOficialAberto) erro("a janela nao fica sabendo que falta confirmar");
+    }
+    std::fprintf(arq, "sem confirmar o modelo: teclado parecido %s, nenhum envio\n", ha ? "ligado" : "ausente");
     std::fprintf(arq, "falhas: %d\n", falhas);
     std::fclose(arq);
     return falhas;
@@ -166,6 +183,7 @@ int testar(const wchar_t* relatorio, int enviar, const std::vector<std::wstring>
     if (_wfopen_s(&arq, relatorio, L"w") || !arq) return 1;
     Ajustes a;
     a.dormir = 0;
+    a.modelo = lerAjustes().modelo;  // só envia se o programa ao lado já tiver a confirmação
     Motor m(a, enviar != 0);
     m.comecar();
     for (const std::wstring& p : partes) {
@@ -202,13 +220,14 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     using Microsoft::WRL::ComPtr;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     UINT L = 1184, A = 821;  // o tamanho de abertura; "menor" como primeiro clique usa o mínimo
-    const bool menor = !cliques.empty() && cliques[0] == L"menor";
+    const auto pediu = [&](const wchar_t* p) { return std::find(cliques.begin(), cliques.end(), p) != cliques.end(); };
+    const bool menor = pediu(L"menor"), pergunta = pediu(L"pergunta");  // "pergunta": como na primeira vez, com o teclado de verdade
     if (menor) { L = 1084; A = 781; }
     Ajustes a;
     a.regras = { { L"jogo.exe", a.visual } };
     for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
     escolherModo(a, std::clamp(modo, 0, N_MODOS - 1));
-    Motor m(a, false);
+    Motor m(a, pergunta);
     Gancho g(false, nullptr, nullptr);
     Paginas p(m, g, false);
     if (!p.iniciar()) return 1;
@@ -222,7 +241,7 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     if (FAILED(p.fabrica()->CreateWicBitmapRenderTarget(mapa.Get(), D2D1::RenderTargetProperties(), &rt))) return 1;
     Entrada e;
     const auto quadros = [&](int n) { for (int i = 0; i < n; i++) { rt->BeginDraw(); p.desenhar(rt.Get(), static_cast<float>(L), static_cast<float>(A), e, .033f); rt->EndDraw(); e.apertou = e.soltou = false; Sleep(15); } };
-    quadros(50);
+    quadros(pergunta ? 120 : 50);
     for (const std::wstring& c : cliques) {
         if (swscanf_s(c.c_str(), L"%f,%f", &e.x, &e.y) != 2) continue;
         e.baixo = e.apertou = true; quadros(2);

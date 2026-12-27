@@ -44,6 +44,7 @@ void mostrarEstado(HWND j, bool novo = false) {
                                                 GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
     wcscpy_s(icone.szTip, e == Estado::Funcionando ? L"Luzes do teclado"
         : e == Estado::SemTeclado ? L"Luzes do teclado: teclado não encontrado"
+        : e == Estado::SemConfirmar ? L"Luzes do teclado: abra e confirme o modelo do teclado"
         : e == Estado::ProgramaOficialAberto ? L"Luzes do teclado: em pausa, feche o programa oficial"
         : L"Luzes do teclado: desligado");
     if (novo || !Shell_NotifyIconW(NIM_MODIFY, &icone)) Shell_NotifyIconW(NIM_ADD, &icone);

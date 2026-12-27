@@ -41,7 +41,7 @@ public:
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE, MICROFONE };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE, MODELO };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
@@ -65,6 +65,7 @@ private:
     void opcoesDeSom(Caixa c);
     std::wstring nomeMicrofone() const;
     void qualMicrofone(Caixa c);
+    void qualTeclado(Caixa c);
     void alterado(const Mapeamento& antes, bool guardaDesfazer);
     void desfazer();
     void verProntas(Caixa c);
@@ -91,6 +92,7 @@ private:
     bool desfez_ = false;
     std::optional<std::array<uint32_t, N_TECLAS>> desenhoAntes_;
     float rolagem_ = 0, semMudarMapa_ = -1;
+    bool perguntou_ = false;  // a pergunta do modelo abre sozinha uma vez por vez que o programa abre
     bool procurar_ = false, verCola_ = false, querSons_ = false;
     int aba_ = 0;  // som: música, só um programa, microfone
     const bool guardar_;

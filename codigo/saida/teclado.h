@@ -16,7 +16,8 @@ public:
     Teclado& operator=(const Teclado&) = delete;
     ~Teclado() { fechar(); }
 
-    bool abrir();
+    static bool parecido();            // há um teclado com este canal de cores? Só lê a descrição, não envia nada
+    bool abrir(bool modeloConfirmado);  // sem a confirmação da pessoa, nunca abre
     bool enviar(const Quadro& quadro);
     void fechar();
     bool aberto() const { return canal_ != INVALID_HANDLE_VALUE; }

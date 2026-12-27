@@ -34,8 +34,11 @@ struct PorTecla {
 constexpr uint32_t CORES_CAMADA[] = { 0xFFFFFF, 0x3DDC97, 0xFFA020, 0xFF5AA0 };  // das camadas de teclas
 struct Regra { std::wstring programa; Visual visual; bool operator==(const Regra&) const = default; };
 
+constexpr int NAO_PERGUNTADO = 0, E_K500 = 1, OUTRO_TECLADO = 2;
+
 struct Ajustes {
     bool ligado = true;
+    int modelo = NAO_PERGUNTADO;        // o que a pessoa respondeu; só E_K500 libera o envio das cores
     int brilho = 100, fluidez = 30;
     Visual visual;
     std::array<uint32_t, N_TECLAS> desenho{};
