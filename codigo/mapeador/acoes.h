@@ -58,6 +58,13 @@ Mapeamento lerMapa(const std::string& texto);
 Mapeamento abrirMapa();
 void guardarMapa(const Mapeamento& m);
 
+// Quem chama uma camada fica fora dela. De dentro dela mesma, nada a chamaria: passa para a Normal.
+struct Chamada { int camada, tecla, gesto; bool trava; };
+std::vector<Chamada> chamadas(const Perfil& p, int camada);
+void escolherChamada(Perfil& p, int camada, int tecla);
+void consertarChamadas(Perfil& p);
+std::wstring paraAbrir(std::wstring texto);  // "google.com" vira endereço de site; caminhos ficam como estão
+
 // Combinações prontas, de um clique.
 struct Pronta { const wchar_t* nome; const wchar_t* explica; bool usaCaps; struct Item { int camada, tecla; Acao acao; }; std::vector<Item> itens; };
 const std::vector<Pronta>& prontas();

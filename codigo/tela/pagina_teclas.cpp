@@ -73,8 +73,12 @@ void Paginas::teclasMacros(Caixa c) {
     else if (vista_ == 2) verMacros(resto);
     else verPerfis(resto);
 
+    alterado(antes, !desfez);
+}
+
+void Paginas::alterado(const Mapeamento& antes, bool guardaDesfazer) {
     if (mapa_ == antes) return;
-    if (!desfez && (semMudarMapa_ < 0 || semMudarMapa_ > .5f)) {  // digitar um texto conta como uma mudança só
+    if (guardaDesfazer && (semMudarMapa_ < 0 || semMudarMapa_ > .5f)) {  // digitar um texto conta como uma mudança só
         desfazer_.push_back(antes);
         if (desfazer_.size() > 30) desfazer_.erase(desfazer_.begin());
     }
@@ -89,12 +93,21 @@ void Paginas::tecladoMapa(Caixa c) {
     for (int i = 0; i < static_cast<int>(N_TECLAS); i++) {
         const Gestos& g = mapa_.perfis[perfil_].camadas[camadaVista_][i];
         const uint32_t id = nome(L"mapa", i);
-        if (ui_.clique(id, k[i])) { teclaVista_ = i; vista_ = 0; gesto_ = g[0].tipo ? 0 : g[1].tipo ? 1 : g[2].tipo ? 2 : 0; }
+        if (ui_.clique(id, k[i])) {
+            if (escolhendo_ && i != FN) {
+                const Mapeamento antes = mapa_;
+                escolherChamada(mapa_.perfis[perfil_], escolhendo_, i);
+                escolhendo_ = 0;
+                alterado(antes, true);
+                continue;
+            }
+            teclaVista_ = i; vista_ = 0; gesto_ = g[0].tipo ? 0 : g[1].tipo ? 1 : g[2].tipo ? 2 : 0; }
         const bool usa = configurada(g);
         p_.caixa(k[i], 0x1B1D24, 6 * s);
         if (usa) p_.caixa(k[i], cor, 6 * s, .22f);
         p_.borda(k[i], usa ? cor : 0xFFFFFF, 6 * s, usa ? 1.5f : 1, usa ? 1 : ui_.sobre(id, k[i]) ? .5f : .1f);
-        if (i == teclaVista_ && vista_ == 0) p_.borda({ k[i].x - 2, k[i].y - 2, k[i].w + 4, k[i].h + 4 }, 0xFFFFFF, 7 * s, 3);
+        if (escolhendo_ && i != FN) p_.borda(k[i], cor, 6 * s, 1.5f, .45f + .35f * std::sin(tempo_ * 5));
+        else if (i == teclaVista_ && vista_ == 0) p_.borda({ k[i].x - 2, k[i].y - 2, k[i].w + 4, k[i].h + 4 }, 0xFFFFFF, 7 * s, 3);
         const std::wstring n = i == 56 ? L"Espaço" : nomeTecla(i);
         if (!usa) { p_.texto(n, k[i], (n.size() > 2 ? 7.5f : 10) * s, i == FN ? 0x4A4F5C : FRACO, 500, Lado::Meio); continue; }
         p_.texto(n, { k[i].x, k[i].y + 2 * s, k[i].w, 11 * s }, 6.5f * s, 0xB4BAC8, 400, Lado::Meio);
@@ -105,12 +118,33 @@ void Paginas::tecladoMapa(Caixa c) {
     }
 }
 
+// Embaixo, em cada camada: que tecla a chama, e um botão para escolher sem sair daqui.
+void Paginas::quemChama(Caixa c) {
+    const std::wstring n = std::to_wstring(camadaVista_);
+    if (escolhendo_) {
+        p_.texto(L"Clique no desenho, na tecla que vai chamar a camada " + n + L".", { c.x, c.y, c.w - 100, c.h }, 13, 0xFFFFFF, 600, Lado::Esquerda, true);
+        if (ui_.botao(nome(L"cancelarChamada"), { c.x + c.w - 92, c.y + 2, 92, 32 }, L"Cancelar")) escolhendo_ = 0;
+        return;
+    }
+    const auto quem = chamadas(mapa_.perfis[perfil_], camadaVista_);
+    std::wstring t;
+    for (size_t i = 0; i < quem.size() && i < 2; i++) {
+        if (i) t += L" ou ";
+        const std::wstring k = quem[i].tecla == 56 ? L"Espaço" : nomeTecla(quem[i].tecla);
+        t += quem[i].camada ? k + L" na camada " + std::to_wstring(quem[i].camada) : quem[i].trava ? L"um toque em " + k : L"segurar " + k;
+    }
+    p_.texto(quem.empty() ? L"Nenhuma tecla chama esta camada ainda." : L"Para usar: " + t + L".", { c.x, c.y, c.w - 100, c.h }, 13, quem.empty() ? 0xFFB13D : 0xBFC4D0, 500, Lado::Esquerda, true);
+    if (ui_.botao(nome(L"escolherChamada"), { c.x + c.w - 92, c.y + 2, 92, 32 }, quem.empty() ? L"Escolher" : L"Trocar", quem.empty())) escolhendo_ = camadaVista_;
+}
+
 void Paginas::editarTecla(Caixa c) {
     const Caixa um{ c.x, c.y, 318, c.h }, dois{ c.x + 330, c.y, c.w - 330, c.h };
     painel(um); painel(dois);
     const float x = um.x + 16, w = um.w - 32;
     float y = um.y + 12;
     ui_.opcoes(nome(L"camadaVista"), { x, y, w, 32 }, { L"Normal", L"Cam. 1", L"Cam. 2", L"Cam. 3" }, camadaVista_);
+    if (escolhendo_ != camadaVista_) escolhendo_ = 0;
+    if (camadaVista_) quemChama({ x, um.y + um.h - 52, w, 40 });
     y += 44;
     if (teclaVista_ < 0 || teclaVista_ == FN) {
         const bool fn = teclaVista_ == FN;
@@ -147,12 +181,19 @@ void Paginas::editarTecla(Caixa c) {
         if (!ui_.ficha(nome(L"tipo", i), { x + (i % 3) * (fw + 6), y + (i / 3) * 36.f, fw, 30 }, i == 0 && gesto_ ? L"Nada" : t.nome, este) || este) continue;
         a = { t.tipo };
         if (t.tipo == acao::TECLA) { a.codigo = 0x148; grupo_ = 0; }
-        else if (t.tipo == acao::CAMADA) a.codigo = 1;
+        else if (t.tipo == acao::CAMADA) a.codigo = camadaVista_ ? 0 : 1;
         else if (t.tipo == acao::MACRO) a.codigo = mapa_.macros.empty() ? 0 : mapa_.macros[0].id;
     }
     y += 114;
     ui_.barra(nome(L"prazo"), { x, y, w, 40 }, L"Vira “segurar” depois de", mapa_.prazo, 100, 500, std::to_wstring(mapa_.prazo) + L" ms");
     parametros(dois, a);
+    if (camadaVista_ && a.codigo == camadaVista_ && (a.tipo == acao::CAMADA || (a.tipo == acao::TRAVA && chamadas(mapa_.perfis[perfil_], camadaVista_).empty()))) {
+        const Acao chama = a;
+        a = {};
+        gesto_ = chama.tipo == acao::CAMADA ? acao::SEGURAR : gesto_;
+        mapa_.perfis[perfil_].camadas[0][teclaVista_][gesto_] = chama;
+        camadaVista_ = 0;  // mostra onde ficou
+    }
 }
 
 void Paginas::parametros(Caixa c, Acao& a) {
@@ -199,7 +240,7 @@ void Paginas::parametros(Caixa c, Acao& a) {
         p_.texto(L"Travar: um toque liga, outro desliga", { x, y + 76, w, 20 }, 13, FRACO);
         const int tra = fichas(L"camadaTrava", { L"Camada 1", L"Camada 2", L"Camada 3" }, 3, y + 100, a.tipo == acao::TRAVA ? a.codigo - 1 : -1);
         if (tra >= 0) a = { acao::TRAVA, tra + 1 };
-        p_.texto(L"Escolha a camada no canto de cima, à esquerda, para dizer o que cada tecla faz nela.", { x, y + 152, w, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
+        p_.texto(a.codigo && a.codigo != camadaVista_ ? L"Agora clique em “Cam. " + std::to_wstring(a.codigo) + L"”, à esquerda, e diga o que as outras teclas fazem nela." : std::wstring(L"Quem chama uma camada fica na Normal. Ao escolher, eu mudo para lá."), { x, y + 152, w, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
         break;
     }
     case acao::TEXTO: {
@@ -215,7 +256,7 @@ void Paginas::parametros(Caixa c, Acao& a) {
     case acao::ABRIR:
         ui_.campo(nome(L"campoAbrir"), { x, y, w - 126, 38 }, a.texto, L"Cole um site ou o caminho de um programa");
         if (ui_.botao(nome(L"procurar"), { x + w - 116, y, 116, 38 }, L"Procurar…")) procurar_ = true;
-        p_.texto(L"Exemplos: https://youtube.com, C:\\Jogos, notepad, spotify:", { x, y + 48, w, 22 }, 13, FRACO);
+        p_.texto(L"Exemplos: youtube.com, C:\\Jogos, notepad, spotify:", { x, y + 48, w, 22 }, 13, FRACO);
         break;
     case acao::MACRO: {
         if (mapa_.macros.empty()) {

@@ -129,7 +129,7 @@ void Executor::executar(const Pedido& p) {
     if (a.tipo == acao::MOUSE) mouse(a.codigo, p.comeca);
     else if (!p.comeca) return;
     else if (a.tipo == acao::TEXTO) escrever(a.texto);
-    else if (a.tipo == acao::ABRIR && !a.texto.empty()) ShellExecuteW(nullptr, nullptr, a.texto.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    else if (a.tipo == acao::ABRIR && !a.texto.empty()) ShellExecuteW(nullptr, nullptr, paraAbrir(a.texto).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     else if (a.tipo == acao::LUZES && luzes_) luzes_(a.codigo);
 }
 

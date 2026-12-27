@@ -91,6 +91,15 @@ int conferirTeclas(const wchar_t* relatorio) {
       m.perfis.push_back(m.perfis[0]); m.perfis[1].programa = L"Programação|1.exe"; m.perfis[1].pausado = true;
       m.macros = { { 7, L"Olá | mundo", { { acao::DESCE, 0x1E }, { acao::ESPERA, 35 }, { acao::SOBE, 0x1E }, { acao::CLIQUE, 1 } }, acao::VEZES, 12, true }, { 9, L"", {} } };
       certo("o arquivo volta igual", lerMapa(escreverMapa(m)) == m); }
+    { Mapeamento m = base; m.perfis[0].camadas[2][59][0] = { acao::CAMADA, 2 }; m.perfis[0].camadas[2][A_][0] = { acao::ABRIR, 0, 0, false, L"google.com" };
+      const Mapeamento n = lerMapa(escreverMapa(m)); Simula s(n); s.tecla(59, true); s.toque(A_); s.tecla(59, false); s.toque(A_);
+      igual("camada chamada de dentro dela mesma se conserta", s.tudo(), "comeca termina +(A) -(A)");
+      s.toque(59); s.espera(40); igual("e o toque da tecla App continua", s.tudo(), "+15D -15D");
+      certo("sabe quem chama cada camada", chamadas(n.perfis[0], 2).size() == 1 && chamadas(n.perfis[0], 2)[0].tecla == 59 && chamadas(n.perfis[0], 3).empty()); }
+    { Perfil p; escolherChamada(p, 2, 59); escolherChamada(p, 2, 60); certo("trocar quem chama tira a anterior", chamadas(p, 2).size() == 1 && chamadas(p, 2)[0].tecla == 60); }
+    for (const auto& [de, para] : { std::pair<const wchar_t*, const wchar_t*>{ L"google.com", L"https://google.com" }, { L" www.uol.com.br/esporte ", L"https://www.uol.com.br/esporte" }, { L"youtube.com/watch?v=1", L"https://youtube.com/watch?v=1" },
+             { L"https://google.com", L"https://google.com" }, { L"notepad", L"notepad" }, { L"notepad.exe", L"notepad.exe" }, { L"C:\\Jogos\\a.exe", L"C:\\Jogos\\a.exe" }, { L"\"C:\\Meus Jogos\\a.exe\"", L"C:\\Meus Jogos\\a.exe" }, { L"spotify:", L"spotify:" }, { L"foto.png", L"foto.png" }, { L"", L"" } })
+        certo("endereco de abrir", paraAbrir(de) == para);
     certo("arquivo vazio ou estragado nao derruba", lerMapa("") == Mapeamento{} && lerMapa("tecla|9|999|7|x\nperfil\nmacro|\ngeral\ntecla|0|3|0|8|9|0|0|\n").perfis.size() == 1);
 
     // Sorteio: 60 mil apertos ao acaso, com trocas ao acaso. No fim, nenhuma tecla pode ficar presa.

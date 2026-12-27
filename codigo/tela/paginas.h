@@ -39,6 +39,8 @@ private:
     std::array<Caixa, N_TECLAS> lugares(Caixa c, float& escala) const;
     void teclasMacros(Caixa c);
     void tecladoMapa(Caixa c);
+    void quemChama(Caixa c);
+    void alterado(const Mapeamento& antes, bool guardaDesfazer);
     void editarTecla(Caixa c);
     void parametros(Caixa c, Acao& a);
     void verProntas(Caixa c);
@@ -58,7 +60,7 @@ private:
     Gancho& gancho_;
     Mapeamento mapa_;
     std::vector<Mapeamento> desfazer_;
-    int vista_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0;
+    int vista_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0, escolhendo_ = 0;
     float rolagem_ = 0, semMudarMapa_ = -1;
     bool procurar_ = false;
     const bool guardar_;

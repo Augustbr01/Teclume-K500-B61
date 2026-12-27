@@ -55,7 +55,7 @@ std::wstring rotulo(const Acao& a, const Mapeamento& m) {
     case acao::MACRO: for (const Macro& x : m.macros) if (x.id == a.codigo) return x.nome; return L"Macro";
     case acao::MOUSE: return BOTOES[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)];
     case acao::LUZES: return LUZES_[std::clamp(a.codigo, 0, acao::N_LUZES - 1)];
-    case acao::CAMADA: return L"Camada " + std::to_wstring(a.codigo);
+    case acao::CAMADA: return a.codigo ? L"Camada " + std::to_wstring(a.codigo) : L"Camada ?";
     case acao::TRAVA: return L"Trava " + std::to_wstring(a.codigo);
     }
     return L"";
@@ -140,7 +140,48 @@ Mapeamento lerMapa(const std::string& texto) {
         }
     }
     if (m.perfis.empty() || !m.perfis[0].programa.empty()) m.perfis.insert(m.perfis.begin(), Perfil{});
+    for (Perfil& p : m.perfis) consertarChamadas(p);
     return m;
+}
+
+std::vector<Chamada> chamadas(const Perfil& p, int camada) {
+    std::vector<Chamada> v;
+    for (int c = 0; c < N_CAMADAS; c++) {
+        if (c == camada) continue;
+        for (int k = 0; k < static_cast<int>(N_TECLAS); k++)
+            for (int g = 0; g < acao::N_GESTOS; g++) {
+                const Acao& a = p.camadas[c][k][g];
+                if ((a.tipo == acao::CAMADA || a.tipo == acao::TRAVA) && a.codigo == camada) v.push_back({ c, k, g, a.tipo == acao::TRAVA });
+            }
+    }
+    return v;
+}
+void escolherChamada(Perfil& p, int camada, int tecla) {
+    for (Gestos& g : p.camadas[0]) for (Acao& a : g) if (a.tipo == acao::CAMADA && a.codigo == camada) a = {};
+    p.camadas[0][tecla][acao::SEGURAR] = { acao::CAMADA, camada };  // o toque rápido continua com a função dele
+}
+void consertarChamadas(Perfil& p) {
+    for (int c = 1; c < N_CAMADAS; c++)
+        for (int k = 0; k < static_cast<int>(N_TECLAS); k++)
+            for (Acao& a : p.camadas[c][k]) {
+                if (a.tipo != acao::CAMADA || a.codigo != c) continue;
+                a = {};
+                if (!configurada(p.camadas[0][k]) && chamadas(p, c).empty()) escolherChamada(p, c, k);
+            }
+}
+
+std::wstring paraAbrir(std::wstring t) {
+    while (!t.empty() && (iswspace(t.back()) || t.back() == L'"')) t.pop_back();
+    while (!t.empty() && (iswspace(t.front()) || t.front() == L'"')) t.erase(t.begin());
+    if (t.find_first_of(L":\\ ") != std::wstring::npos) return t;
+    const size_t barra = t.find(L'/'), ponto = t.substr(0, barra).find_last_of(L'.');
+    if (barra == 0 || ponto == std::wstring::npos || ponto == 0) return t;
+    std::wstring fim = t.substr(ponto + 1, barra == std::wstring::npos ? barra : barra - ponto - 1);
+    for (wchar_t& c : fim) c = static_cast<wchar_t>(towlower(c));
+    if (fim.size() < 2 || !std::all_of(fim.begin(), fim.end(), [](wchar_t c) { return c >= L'a' && c <= L'z'; })) return t;
+    static const std::wstring ARQUIVOS = L" exe lnk bat cmd url msi txt pdf png jpg jpeg gif mp3 mp4 wav doc docx xls xlsx ppt pptx zip rar ini htm html vbs reg cpl msc ";
+    if (barra == std::wstring::npos && t.rfind(L"www.", 0) != 0 && ARQUIVOS.find(L" " + fim + L" ") != std::wstring::npos) return t;
+    return L"https://" + t;
 }
 
 Mapeamento abrirMapa() {
