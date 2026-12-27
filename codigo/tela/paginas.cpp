@@ -82,7 +82,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     if (pagina != era) { escolhendo_ = colocando_ = 0; funcao_ = -1; }
     if (pagina != MACROS) pararGravacao();
     const Mapeamento mapaAntes = mapa_;
-    desfez_ = false;
+    desfez_ = querSons_ = false;
     const float x = 244, w = L - x - 24;
     cabecalho({ x, 20, w, 52 });
     float y = 84;
@@ -114,6 +114,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     else if (pagina == PROGRAMAS) programas(resto);
     else ajustes(resto);
     if (janelinha) { ui_.trocar(e); abrirJanelinha(L, A); }
+    sons_.ligar(querSons_);
 
     alterado(mapaAntes, !desfez_);
     if (!(a_ == antes)) { motor_.mudar(a_); semMudar_ = 0; }
@@ -180,7 +181,7 @@ void Paginas::cabecalho(Caixa c) {
         { L"Modelos prontos", L"Um clique e já funciona. Passe o mouse em um modelo para ver as teclas dele no desenho." },
         { L"Macros", L"Grave uma sequência de teclas e toque tudo com uma só." },
         { L"Por programa", L"Luzes e teclas que mudam sozinhas quando um programa está na frente." },
-        { L"Ajustes", L"Descanso, início com o Windows, som e atalhos." },
+        { L"Ajustes", L"Luzes, teclas, som, atalhos e início com o Windows." },
     };
     const bool deLuz = pagina <= POR_TECLA, deTecla = pagina >= MUDAR && pagina <= MACROS, parado = deTecla && !mapa_.ligado && temTrocas();
     p_.texto(T[pagina].nome, { c.x, c.y, 400, 30 }, 22, TEXTO, 700);
@@ -215,7 +216,7 @@ void Paginas::cabecalho(Caixa c) {
 
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
-    const float w = 440, h = std::min(A - 80, janelinha_ == SOM ? 460.f : 420.f);
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : 460.f);
     const Caixa c{ (L - w) / 2, (A - h) / 2, w, h };
     p_.caixa({ 0, 0, L, A }, 0x000000, 0, .62f);
     p_.caixa(c, PAINEL, 16);
@@ -224,13 +225,14 @@ void Paginas::abrirJanelinha(float L, float A) {
     const uint32_t id = nome(L"fecharJanelinha");
     const bool fecha = ui_.clique(id, x) || (ui_.mouse().apertou && !c.tem(ui_.mouse().x, ui_.mouse().y)) || ui_.mouse().texto.find(L'\x1b') != std::wstring::npos;
     if (janelinha_ == SOM) somDeOnde(c);
+    else if (janelinha_ == MICROFONE) qualMicrofone(c);
     else ondeVale(c);
     p_.caixa(x, RELEVO, 8, ui_.anima(id, ui_.sobre(id, x) ? 1.f : 0.f));
     p_.icone(0xE711, x, 13, FRACO);
     if (fecha) janelinha_ = 0;
 }
 
-std::array<Caixa, N_TECLAS> Paginas::lugares(Caixa c, float& s) const {
+std::array<Caixa, N_TECLAS> lugaresDoTeclado(Caixa c, float& s) {
     s = std::min(c.w / (DIREITA - ESQUERDA + 8), c.h / (BASE - TOPO + 8));
     const float ox = c.x + (c.w - (DIREITA - ESQUERDA + 8) * s) / 2, oy = c.y + (c.h - (BASE - TOPO + 8) * s) / 2;
     std::array<Caixa, N_TECLAS> k;
@@ -243,7 +245,7 @@ std::array<Caixa, N_TECLAS> Paginas::lugares(Caixa c, float& s) const {
 
 void Paginas::teclado(Caixa c, const Luzes& l) {
     float s;
-    const auto k = lugares(c, s);
+    const auto k = lugaresDoTeclado(c, s);
     std::array<Luz, N_TECLAS> cor;
     for (size_t i = 0; i < N_TECLAS; i++) {
         cor[i] = l[i] * (1 / std::max(1.f, l[i].maior()));

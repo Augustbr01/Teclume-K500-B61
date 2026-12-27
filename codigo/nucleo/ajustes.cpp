@@ -69,6 +69,7 @@ Ajustes lerAjustes() {
     for (size_t i = 0; i < std::min(d.size(), N_TECLAS); i++) a.desenho[i] = static_cast<uint32_t>(d[i]) & 0xFFFFFF;
     if (d.empty()) for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
     a.saidaSom = texto(L"luzes", L"saida");
+    a.microfone = texto(L"luzes", L"microfone");
     const auto t = numeros(texto(L"luzes", L"teclas"));
     size_t k = 0;
     if (t.size() == N_TECLAS * 5) for (PorTecla& p : a.teclas) campos(p, [&](int& x, int de, int ate) { x = std::clamp(t[k++], de, ate); });
@@ -114,6 +115,7 @@ void salvarAjustes(const Ajustes& a) {
     for (PorTecla p : a.teclas) campos(p, [&](int& x, int, int) { t += (t.empty() ? L"" : L",") + std::to_wstring(x); });
     por(L"teclas", t);
     por(L"saida", a.saidaSom);
+    por(L"microfone", a.microfone);
     WritePrivateProfileStringW(L"programas", nullptr, nullptr, f.c_str());
     for (size_t i = 0; i < a.regras.size(); i++)
         WritePrivateProfileStringW(L"programas", std::to_wstring(i).c_str(), (a.regras[i].programa + L"|" + escrever(a.regras[i].visual)).c_str(), f.c_str());

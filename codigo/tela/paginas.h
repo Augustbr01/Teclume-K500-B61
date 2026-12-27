@@ -2,6 +2,7 @@
 #pragma once
 #include "mapeador/gancho.h"
 #include "motor.h"
+#include "saida/sons.h"
 #include "tela/controles.h"
 #include <functional>
 #include <memory>
@@ -14,6 +15,8 @@ void surpreender(Ajustes& a);
 std::wstring nomeTecla(int k, bool longo = false);
 std::wstring nomePrograma(const std::wstring& arquivo);
 std::wstring nomeCombinacao(const Perfil& p, int camada);
+std::wstring porExtenso(const Acao& a, const Mapeamento& m);
+std::array<Caixa, N_TECLAS> lugaresDoTeclado(Caixa c, float& escala);
 
 class Paginas {
 public:
@@ -21,24 +24,27 @@ public:
     Paginas(Motor& m, Gancho& g, bool guardar) : ui_(p_), motor_(m), gancho_(g), guardar_(guardar) {}
     bool iniciar();
     void desenhar(ID2D1RenderTarget* rt, float largura, float altura, const Entrada& e, float dt);
-    void soltar() { p_.soltar(); saidas_.ligar(false); }
+    void soltar() { p_.soltar(); saidas_.ligar(false); sons_.ligar(false); }
     void guardarJa();
     bool mao() const { return ui_.mao(); }
     ID2D1Factory* fabrica() const { return p_.fabrica(); }
     void ligarTeclas(bool sim);
     bool teclasLigadas() const { return mapa_.ligado; }
     bool pediuArquivo() { return std::exchange(procurar_, false); }
+    bool pediuCola() { return std::exchange(verCola_, false); }
+    const Mapeamento& mapa() const { return mapa_; }
+    int perfilVisto() const { return perfil_; }
+    std::array<bool, N_TECLAS> teclasDoMicrofone(const std::wstring& programa) const;
     void pararGravacao();
     void arquivo(const std::wstring& caminho);
     int pagina = EFEITOS;
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
-    std::array<Caixa, N_TECLAS> lugares(Caixa c, float& escala) const;
     bool pintando() const { return pagina == EFEITOS && a_.visual.modo == DESENHO; }
     void teclado(Caixa c, const Luzes& l);
     void efeitos(Caixa c);
@@ -56,7 +62,9 @@ private:
     void escolherFuncao(Caixa c, Acao& a);
     void opcoesDaFuncao(Caixa c, int funcao);
     bool cartaoFuncao(uint32_t id, Caixa c, wchar_t icone, const std::wstring& titulo, const std::wstring& exemplo);
-    std::wstring porExtenso(const Acao& a) const;
+    void opcoesDeSom(Caixa c);
+    std::wstring nomeMicrofone() const;
+    void qualMicrofone(Caixa c);
     void alterado(const Mapeamento& antes, bool guardaDesfazer);
     void desfazer();
     void verProntas(Caixa c);
@@ -83,11 +91,13 @@ private:
     bool desfez_ = false;
     std::optional<std::array<uint32_t, N_TECLAS>> desenhoAntes_;
     float rolagem_ = 0, semMudarMapa_ = -1;
-    bool procurar_ = false;
+    bool procurar_ = false, verCola_ = false, querSons_ = false;
+    int aba_ = 0;  // som: música, só um programa, microfone
     const bool guardar_;
     Ajustes a_;
     Retrato r_;
     Saidas saidas_;
+    Sons sons_;
     std::array<bool, N_TECLAS> escolhidas_{};
     bool marcando_ = true;
     int corDe_ = 0;  // 0 = cor da luz, 1 = cor do toque

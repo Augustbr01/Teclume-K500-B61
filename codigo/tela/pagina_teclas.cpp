@@ -11,7 +11,7 @@ struct NomeFuncao { const wchar_t* nome; const wchar_t* exemplo; const wchar_t* 
 constexpr NomeFuncao FUNCOES[N_FUNCOES] = {
     { L"Outra tecla", L"Setas, Delete, F5…", L"Escolha a tecla que ela vai virar.", 0xE765, acao::TECLA },
     { L"Atalho", L"Ctrl + C, Alt + Tab…", L"Escolha um pronto ou monte o seu.", 0xE8C8, acao::TECLA },
-    { L"Música e volume", L"Tocar, pular, aumentar…", L"Funciona com o Spotify, o navegador e outros.", 0xE767, acao::TECLA },
+    { L"Música e volume", L"Spotify, microfone, PC…", L"Músicas, volume de um programa só e microfone.", 0xE767, acao::TECLA },
     { L"Abrir", L"Site, programa ou pasta", L"Abre com um toque.", 0xE8A7, acao::ABRIR },
     { L"Escrever texto", L"E-mail, endereço, data…", L"Escreve onde estiver o cursor.", 0xE8D2, acao::TEXTO },
     { L"Macro", L"Sequência gravada", L"Toca uma sequência que você gravou.", 0xE7C8, acao::MACRO },
@@ -23,6 +23,7 @@ constexpr const wchar_t* BOTOES_MOUSE[] = { L"Clique esquerdo", L"Clique direito
 constexpr const wchar_t* COMANDOS_LUZ[] = { L"Ligar e desligar", L"Próximo efeito", L"Próximas cores", L"Mais brilho", L"Menos brilho", L"Me surpreenda", L"Foco de 25 min" };
 
 int funcaoDe(const Acao& a) {
+    if (a.tipo == acao::SOM) return F_MIDIA;
     if (a.tipo == acao::TECLA) {
         for (const Alvo& t : alvos()) if (t.codigo == a.codigo && t.grupo == 2) return F_MIDIA;
         return a.mods ? F_ATALHO : F_TECLA;
@@ -30,7 +31,9 @@ int funcaoDe(const Acao& a) {
     for (int i = F_ABRIR; i < N_FUNCOES; i++) if (FUNCOES[i].tipo == a.tipo) return i;
     return -1;
 }
+int abaDe(const Acao& a) { return a.tipo != acao::SOM ? 0 : doMicrofone(a) ? 2 : 1; }
 bool completa(const Acao& a, int f) {
+    if (a.tipo == acao::SOM) return a.codigo >= 0 && (doMicrofone(a) || !a.texto.empty());
     switch (f) {
     case F_TECLA: case F_MIDIA: return a.codigo != 0;
     case F_ATALHO: return a.codigo && a.mods;
@@ -52,17 +55,38 @@ std::wstring nomeCombinacao(const Perfil& p, int camada) {
     return quem[0].trava ? k + L" ligado" : L"Segurando " + k;
 }
 
-std::wstring Paginas::porExtenso(const Acao& a) const {
+std::wstring porExtenso(const Acao& a, const Mapeamento& m) {
+    const auto programa = [&] { return a.texto == PROGRAMA_NA_FRENTE ? std::wstring(L"o programa na frente") : nomePrograma(a.texto); };
     switch (a.tipo) {
     case acao::NADA: return L"Desligada";
     case acao::TEXTO: return L"Escreve “" + curto(a.texto, 18) + L"”";
-    case acao::ABRIR: return L"Abre " + curto(a.texto, 24);
-    case acao::MACRO: return L"Macro: " + rotulo(a, mapa_);
+    case acao::ABRIR: {
+        std::wstring t = a.texto;
+        for (const wchar_t* p : { L"https://", L"http://", L"www." }) if (!_wcsnicmp(t.c_str(), p, wcslen(p))) t.erase(0, wcslen(p));
+        return L"Abre " + curto(t, 24);
+    }
+    case acao::MACRO: return L"Macro: " + rotulo(a, m);
+    case acao::SOM:
+        switch (a.codigo) {
+        case acao::PROG_MAIS: return L"Aumenta " + programa();
+        case acao::PROG_MENOS: return L"Abaixa " + programa();
+        case acao::PROG_MUDO: return L"Deixa mudo " + programa();
+        case acao::MIC_ALTERNA: return L"Corta e volta o microfone";
+        default: return L"Segurar para falar";
+        }
     case acao::MOUSE: return BOTOES_MOUSE[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)];
     case acao::LUZES: return COMANDOS_LUZ[std::clamp(a.codigo, 0, acao::N_LUZES - 1)];
     case acao::CAMADA: case acao::TRAVA: return L"Chama uma combinação";
     }
-    return rotulo(a, mapa_);
+    return rotulo(a, m);
+}
+
+std::array<bool, N_TECLAS> Paginas::teclasDoMicrofone(const std::wstring& programa) const {
+    const Perfil* p = &mapa_.perfis[0];
+    for (size_t i = 1; i < mapa_.perfis.size(); i++) if (!_wcsicmp(mapa_.perfis[i].programa.c_str(), programa.c_str())) p = &mapa_.perfis[i];
+    std::array<bool, N_TECLAS> t{};
+    for (const auto& camada : p->camadas) for (size_t k = 0; k < N_TECLAS; k++) if (std::any_of(camada[k].begin(), camada[k].end(), doMicrofone)) t[k] = true;
+    return t;
 }
 
 void Paginas::ligarTeclas(bool sim) {
@@ -155,7 +179,7 @@ void Paginas::combinacoes(Caixa c) {
 // O teclado mostrando o que cada tecla faz. Quem chama a combinação aparece cheio, com "segure".
 void Paginas::tecladoMapa(Caixa c, const Perfil& p, int camada) {
     float s;
-    const auto k = lugares(c, s);
+    const auto k = lugaresDoTeclado(c, s);
     const bool edita = pagina == MUDAR;
     const uint32_t cor = camada ? CORES_CAMADA[camada] : DESTAQUE;
     std::array<const wchar_t*, N_TECLAS> chama{};
@@ -268,7 +292,7 @@ void Paginas::mudarTeclas(Caixa c) {
         p_.caixa(b, este ? 0x2C2747 : RELEVO, 9, este ? 1.f : .55f + .45f * ui_.anima(id, ui_.sobre(id, b) ? 1.f : 0.f));
         if (este) p_.borda(b, DESTAQUE, 9, 1.5f);
         p_.texto(GESTOS[i], { b.x + 12, b.y + 4, w - 24, 18 }, 12, FRACO);
-        p_.texto(g[i].tipo ? porExtenso(g[i]) : i ? L"Nada diferente" : camadaVista_ ? L"Igual à Normal" : L"Funciona como sempre", { b.x + 12, b.y + 21, w - 24, 20 }, 13.5f, g[i].tipo ? TEXTO : 0x858B9A, g[i].tipo ? 600 : 400);
+        p_.texto(g[i].tipo ? porExtenso(g[i], mapa_) : i ? L"Nada diferente" : camadaVista_ ? L"Igual à Normal" : L"Funciona como sempre", { b.x + 12, b.y + 21, w - 24, 20 }, 13.5f, g[i].tipo ? TEXTO : 0x858B9A, g[i].tipo ? 600 : 400);
     }
     if (gesto_ && um.h > 330) ui_.barra(nome(L"prazo"), { x, y + 4, w, 40 }, L"Conta como segurar após", mapa_.prazo, 100, 500, std::to_wstring(mapa_.prazo) + L" ms");
     const float by = um.y + um.h - 46, bw = (w - 8) / 2;
@@ -325,17 +349,18 @@ void Paginas::escolherFuncao(Caixa c, Acao& a) {
                 funcao_ = i;
                 rascunho_ = atual == i ? a : Acao{ FUNCOES[i].tipo, i == F_MOUSE || i == F_LUZES ? -1 : 0 };
                 grupo_ = i == F_ATALHO ? 3 : 0;
+                aba_ = abaDe(rascunho_);
             }
         return;
     }
-    if (funcao_ < 0) { rascunho_ = a; for (const Alvo& t : alvos()) if (t.codigo == a.codigo) grupo_ = t.grupo; funcao_ = aberta; }
+    if (funcao_ < 0) { rascunho_ = a; aba_ = abaDe(a); for (const Alvo& t : alvos()) if (t.codigo == a.codigo) grupo_ = t.grupo; funcao_ = aberta; }
     p_.icone(FUNCOES[aberta].icone, { x - 2, c.y + 12, 26, 24 }, 17, DESTAQUE);
     p_.texto(FUNCOES[aberta].nome, { x + 32, c.y + 12, w - 180, 24 }, 17, TEXTO, 700);
     p_.texto(FUNCOES[aberta].explica, { x, c.y + 38, w, 18 }, 13, FRACO);
     if (ui_.botao(nome(L"outraFuncao"), { x + w - 132, c.y + 12, 132, 32 }, L"Outra função", false, 0xE72B)) { funcao_ = TODAS; return; }
     opcoesDaFuncao({ x, c.y + 66, w, c.h - 80 }, aberta);
     if (completa(rascunho_, aberta)) a = rascunho_;
-    else if (atual == aberta) a = {};
+    else if (atual == aberta && aberta != F_MIDIA) a = {};  // no som, olhar outra aba não apaga o que já estava
 }
 
 void Paginas::opcoesDaFuncao(Caixa c, int funcao) {
@@ -384,15 +409,7 @@ void Paginas::opcoesDaFuncao(Caixa c, int funcao) {
         teclas(y + 42);
         break;
     }
-    case F_MIDIA: {
-        std::vector<std::wstring> nomes;
-        std::vector<int> codigos;
-        int este = -1;
-        for (const Alvo& t : alvos()) if (t.grupo == 2) { if (t.codigo == a.codigo) este = static_cast<int>(nomes.size()); nomes.push_back(t.nome); codigos.push_back(t.codigo); }
-        if (const int i = fichas(L"midia", nomes, 4, y, 42, este); i >= 0) a.codigo = codigos[i];
-        a.mods = 0;
-        break;
-    }
+    case F_MIDIA: opcoesDeSom(c); break;
     case F_TEXTO: {
         const bool enter = !a.texto.empty() && a.texto.back() == L'\n';
         std::wstring t = enter ? a.texto.substr(0, a.texto.size() - 1) : a.texto;
@@ -421,6 +438,59 @@ void Paginas::opcoesDaFuncao(Caixa c, int funcao) {
     case F_MOUSE: if (const int i = fichas(L"botaoMouse", { std::begin(BOTOES_MOUSE), std::end(BOTOES_MOUSE) }, 3, y, 42, a.codigo); i >= 0) a.codigo = i; break;
     case F_LUZES: if (const int i = fichas(L"comandoLuz", { std::begin(COMANDOS_LUZ), std::end(COMANDOS_LUZ) }, 3, y, 42, a.codigo); i >= 0) a.codigo = i; break;
     }
+}
+
+// Três abas: as teclas de música do PC, o volume de um programa só e o microfone.
+void Paginas::opcoesDeSom(Caixa c) {
+    Acao& a = rascunho_;
+    const int era = aba_;
+    ui_.opcoes(nome(L"abaSom"), { c.x, c.y, c.w, 36 }, { L"Música e PC", L"Só um programa", L"Microfone" }, aba_);
+    if (aba_ != era) {
+        const Acao& da = mapa_.perfis[perfil_].camadas[camadaVista_][teclaVista_][gesto_];
+        a = funcaoDe(da) == F_MIDIA && abaDe(da) == aba_ ? da : aba_ == 0 ? Acao{ acao::TECLA } : Acao{ acao::SOM, -1, 0, false, aba_ == 1 ? PROGRAMA_NA_FRENTE : L"" };
+    }
+    float y = c.y + 48;
+    const auto grade = [&](int i, int colunas, float altura) { const float w = (c.w - (colunas - 1) * 8) / colunas; return Caixa{ c.x + (i % colunas) * (w + 8), y + (i / colunas) * (altura + 8), w, altura }; };
+    if (aba_ == 0) {
+        int i = 0;
+        for (const Alvo& t : alvos()) if (t.grupo == 2 && ui_.ficha(nome(L"midia", t.codigo), grade(i++, 4, 40), t.nome, a.codigo == t.codigo)) a.codigo = t.codigo;
+        a.mods = 0;
+        return;
+    }
+    querSons_ = true;
+    if (aba_ == 1) {
+        constexpr const wchar_t* FAZ[] = { L"Aumentar", L"Abaixar", L"Deixar mudo" };
+        for (int i = 0; i < 3; i++) if (ui_.ficha(nome(L"fazSom", i), grade(i, 3, 36), FAZ[i], a.codigo == i)) a.codigo = i;
+        y += 46;
+        p_.texto(L"Em qual programa?", { c.x, y, c.w, 20 }, 13, FRACO);
+        y += 26;
+        auto lista = sons_.programas();
+        if (a.texto != PROGRAMA_NA_FRENTE && std::none_of(lista.begin(), lista.end(), [&](const ProgramaComSom& p) { return !_wcsicmp(p.programa.c_str(), a.texto.c_str()); })) lista.insert(lista.begin(), { a.texto, -1 });
+        const size_t cabem = static_cast<size_t>(std::max(1.f, (c.y + c.h - y + 8) / 42)) * 3 - 1;
+        for (size_t n = lista.size(); n-- && lista.size() > cabem;) if (!lista[n].tocando && _wcsicmp(lista[n].programa.c_str(), a.texto.c_str())) lista.erase(lista.begin() + n);  // sem lugar para todos: ficam os que estão tocando
+        int i = 0;
+        if (ui_.ficha(nome(L"naFrente"), grade(i++, 3, 34), L"O que estiver na frente", a.texto == PROGRAMA_NA_FRENTE)) a.texto = PROGRAMA_NA_FRENTE;
+        for (const ProgramaComSom& p : lista) {
+            const Caixa b = grade(i, 3, 34);
+            if (b.y + b.h > c.y + c.h) break;
+            i++;
+            const std::wstring nivel = p.volume < 0 ? L"" : p.mudo ? L" · mudo" : L" · " + std::to_wstring(std::lround(p.volume * 100)) + L"%";
+            if (ui_.ficha(nome(p.programa.c_str(), 7), b, nomePrograma(p.programa) + nivel, !_wcsicmp(a.texto.c_str(), p.programa.c_str()))) a.texto = p.programa;
+        }
+        if (lista.empty() && sons_.pronto()) p_.texto(L"Abra um programa e toque algo nele: ele aparece aqui.", { c.x, y + 44, c.w, 22 }, 13, FRACO);
+        return;
+    }
+    if (ui_.ficha(nome(L"micAlterna"), grade(0, 2, 40), L"Um toque corta, outro volta", a.codigo == acao::MIC_ALTERNA)) a.codigo = acao::MIC_ALTERNA;
+    if (ui_.ficha(nome(L"micFalar"), grade(1, 2, 40), L"Segurar para falar", a.codigo == acao::MIC_FALAR)) a.codigo = acao::MIC_FALAR;
+    y += 50;
+    p_.texto(a.codigo == acao::MIC_FALAR ? L"Depois do primeiro uso, o microfone fica mudo e só abre enquanto você segura a tecla." : L"Corta no Windows, para todos os programas de uma vez.", { c.x, y, c.w, 20 }, 13, FRACO);
+    p_.texto(L"A tecla fica vermelha enquanto o microfone estiver mudo.", { c.x, y + 22, c.w, 20 }, 13, FRACO);
+    y += 56;
+    p_.caixa({ c.x, y, c.w, 52 }, RELEVO, 10, .6f);
+    p_.circulo(c.x + 18, y + 26, 4.5f, r_.microfoneMudo == 1 ? 0xFF5470 : r_.microfoneMudo == 0 ? 0x3DDC97 : 0x6B7080);
+    p_.texto(nomeMicrofone(), { c.x + 34, y + 6, c.w - 140, 20 }, 13.5f, TEXTO, 600);
+    p_.texto(r_.microfoneMudo == 1 ? L"Mudo agora" : r_.microfoneMudo == 0 ? L"Aberto agora" : L"Não encontrado", { c.x + 34, y + 26, c.w - 140, 18 }, 12.5f, FRACO);
+    if (ui_.botao(nome(L"trocarMic"), { c.x + c.w - 98, y + 9, 88, 34 }, L"Trocar")) janelinha_ = MICROFONE;
 }
 
 void Paginas::verProntas(Caixa c) {

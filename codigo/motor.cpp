@@ -2,6 +2,7 @@
 #include "entrada/captura.h"
 #include "entrada/computador.h"
 #include "entrada/digitacao.h"
+#include "saida/sons.h"
 #include <chrono>
 
 namespace {
@@ -54,19 +55,21 @@ void Motor::laco() {
         Ouvido ouvido;
         Album album;
         Computador pc;
+        OlhoNoMicrofone microfone;
         std::vector<Efeitos> efeitos(N_MODOS);  // um por modo: teclas diferentes podem seguir modos diferentes
         std::vector<Luzes> porModo(N_MODOS);
         Reacoes reacoes;
         Maquina maquina, maquinaSuave;
         Luzes luzes{}, tela{}, antigas{};
         Quadro quadro, enviado;
-        Cada oficialCada{ 2000 }, telaCada{ 500 }, usoCada{ 500 }, volumeCada{ 80 }, programaCada{ 400 }, tecladoCada{ 2000 };
+        Cada oficialCada{ 2000 }, telaCada{ 500 }, usoCada{ 500 }, volumeCada{ 80 }, programaCada{ 400 }, tecladoCada{ 2000 }, microfoneCada{ 200 }, microfoneDevagar{ 1500 };
         std::vector<std::wstring> recentes;
         std::wstring programa;
         bool oficial = false;
         int modoAntes = -1, errosSeguidos = 0, envios = 0, erros = 0;
         double msEnvios = 0;
-        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0;
+        int microfoneMudo = -1;
+        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, nivel = 0, nivelMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0;
         uint32_t realceCor = 0;
         auto antes = Relogio::now(), ultimoEnvio = antes - std::chrono::hours(1);
 
@@ -88,13 +91,15 @@ void Motor::laco() {
             Ajustes aj;
             std::vector<int> toques;
             int camada;
-            std::array<bool, N_TECLAS> daCamada;
+            std::array<bool, N_TECLAS> daCamada, doMicrofone;
             {
                 std::scoped_lock t(trava_);
                 aj = ajustes_;
                 toques.swap(toques_);
                 camada = realceCamada_;
                 daCamada = realceTeclas_;
+                doMicrofone = doMicrofone_;
+                if (nivelPedido_ >= 0) { nivel = nivelPedido_; nivelMostra = 1.6f; nivelPedido_ = -1; }
                 if (focoPedido_ >= 0) { focoTotal = focoPedido_ * 60.f; foco = focoPedido_ ? 0.f : -1.f; focoPedido_ = -1; }
             }
             if (oficialCada.hora()) oficial = Computador::programaOficialAberto();
@@ -161,6 +166,8 @@ void Motor::laco() {
             }
             volumeMostra = std::max(0.f, volumeMostra - dt);
             if (volumeMostra > 0) barra(saida, volume, { 1, 1, 1 }, { .01f, .01f, .02f }, prender(volumeMostra / .4f));
+            nivelMostra = std::max(0.f, nivelMostra - dt);
+            if (nivelMostra > 0 && aj.barraVolume) barra(saida, nivel, deHex(0x3DDC97), { .01f, .01f, .02f }, prender(nivelMostra / .4f));  // verde: é só de um programa
             if (foco >= 0) {
                 foco += dt;
                 if (foco < focoTotal) barra(saida, foco / focoTotal, deHex(0x30FF80), { .02f, .02f, .03f }, .9f);
@@ -172,6 +179,9 @@ void Motor::laco() {
             realceForca += ((camada ? 1.f : 0.f) - realceForca) * (1 - std::exp(-dt / .05f));
             if (realceForca > .01f) for (size_t i = 0; i < N_TECLAS; i++) saida[i] = misturar(saida[i], daCamada[i] ? deHex(realceCor) : saida[i] * .06f, realceForca);
             if (aj.caps && caps_) saida[CAPS] = { 1, 1, 1 };
+            const bool usaMicrofone = std::find(doMicrofone.begin(), doMicrofone.end(), true) != doMicrofone.end();
+            if ((usaMicrofone ? microfoneCada : microfoneDevagar).hora()) microfoneMudo = microfone.mudo(aj.microfone);
+            if (microfoneMudo == 1) for (size_t i = 0; i < N_TECLAS; i++) if (doMicrofone[i]) saida[i] = deHex(0xFF1020);
 
             // Brilho geral: menu, noite, PC parado e tela bloqueada, sempre com transição.
             float alvo = aj.brilho / 100.f;
@@ -205,6 +215,7 @@ void Motor::laco() {
                 retrato_.estado = estado;
                 retrato_.faixa = faixaAtual;
                 retrato_.ouvindo = ouvido.ouvindo();
+                retrato_.microfoneMudo = microfoneMudo;
                 retrato_.foco = foco >= 0 && focoTotal > 0 ? std::min(1.f, foco / focoTotal) : -1;
                 retrato_.focoMinutos = std::max(0.f, (focoTotal - foco) / 60);
                 retrato_.regraAtiva = regra != aj.regras.end() ? regra->programa : L"";

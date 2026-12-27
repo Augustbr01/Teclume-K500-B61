@@ -1,4 +1,5 @@
 #include "conferir.h"
+#include "tela/cola.h"
 #include "tela/paginas.h"
 #include <wincodec.h>
 #include <chrono>
@@ -16,6 +17,19 @@ std::string estreito(const std::wstring& w) {
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), static_cast<int>(s.size()), nullptr, nullptr);
     s.pop_back();
     return s;
+}
+bool salvarPng(IWICImagingFactory* wic, IWICBitmap* mapa, const wchar_t* png) {
+    Microsoft::WRL::ComPtr<IWICStream> s;
+    Microsoft::WRL::ComPtr<IWICBitmapEncoder> cod;
+    Microsoft::WRL::ComPtr<IWICBitmapFrameEncode> q;
+    wic->CreateStream(&s);
+    if (FAILED(s->InitializeFromFilename(png, GENERIC_WRITE)) || FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &cod))) return false;
+    cod->Initialize(s.Get(), WICBitmapEncoderNoCache);
+    cod->CreateNewFrame(&q, nullptr);
+    q->Initialize(nullptr);
+    q->WriteSource(mapa, nullptr);
+    q->Commit();
+    return SUCCEEDED(cod->Commit());
 }
 }
 
@@ -69,7 +83,7 @@ int conferir(const wchar_t* relatorio) {
     // Guardar e ler de volta tem que dar exatamente o mesmo.
     Ajustes a = lerAjustes();
     a.visual.modo = LAVA; a.visual.minhas = { 0x123456, 0xFFFFFF, 0 }; a.brilho = 37; a.noite = true; a.dormir = 30; a.fluidez = 60; a.paletaDoModo[FOGO] = 12;
-    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
+    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.microfone = L"{0.0.1.00000000}.{exemplo}"; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
     salvarAjustes(a);
     if (!(lerAjustes() == a)) erro("os ajustes voltaram diferentes do arquivo");
     a.regras.pop_back();
@@ -214,18 +228,60 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
         e.baixo = e.apertou = true; quadros(2);
         e.baixo = false; e.soltou = true; quadros(&c == &cliques.back() ? 2 : 12);  // a última foto sai logo depois do clique
     }
-    ComPtr<IWICStream> s;
-    ComPtr<IWICBitmapEncoder> cod;
-    ComPtr<IWICBitmapFrameEncode> q;
-    wic->CreateStream(&s);
-    if (FAILED(s->InitializeFromFilename(png, GENERIC_WRITE)) || FAILED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &cod))) return 1;
-    cod->Initialize(s.Get(), WICBitmapEncoderNoCache);
-    cod->CreateNewFrame(&q, nullptr);
-    q->Initialize(nullptr);
-    q->WriteSource(mapa.Get(), nullptr);
-    q->Commit();
-    const bool ok = SUCCEEDED(cod->Commit());
+    const bool ok = salvarPng(wic.Get(), mapa.Get(), png);
     p.soltar();
     m.parar();
     return ok ? 0 : 1;
+}
+
+// A cola em três situações, sobre um fundo claro e um escuro para ver a transparência.
+int fotografarCola(const wchar_t* png) {
+    using Microsoft::WRL::ComPtr;
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    constexpr UINT L = 1300, A = 1080;
+    ComPtr<IWICImagingFactory> wic;
+    ComPtr<IWICBitmap> mapa;
+    ComPtr<ID2D1RenderTarget> rt;
+    Pincel p;
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+    if (!wic || !p.iniciar() || FAILED(wic->CreateBitmap(L, A, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnDemand, &mapa))) return 1;
+    if (FAILED(p.fabrica()->CreateWicBitmapRenderTarget(mapa.Get(), D2D1::RenderTargetProperties(), &rt))) return 1;
+    Mapeamento m;
+    m.perfis.resize(2);
+    aplicarPronta(prontas()[0], m.perfis[0]);
+    escolherChamada(m.perfis[0], 2, 59);
+    m.macros = { { 1, L"Combo", {} } };
+    auto& c = m.perfis[0].camadas[2];
+    c[16][0] = { acao::ABRIR, 0, 0, false, L"https://google.com" };
+    c[29][0] = { acao::TECLA, 0x2E, acao::CTRL };
+    c[42][0] = { acao::SOM, acao::PROG_MENOS, 0, false, L"Spotify.exe" };
+    c[43][0] = { acao::SOM, acao::PROG_MAIS, 0, false, L"Spotify.exe" };
+    c[48][0] = { acao::SOM, acao::MIC_ALTERNA };
+    c[17][0] = { acao::MACRO, 1 };
+    c[17][1] = { acao::TEXTO, 0, 0, false, L"Bom dia, tudo bem com você? Segue o arquivo." };
+    for (int i : { 2, 4, 6 }) aplicarPronta(prontas()[i], m.perfis[1]);
+    p.usar(rt.Get());
+    rt->BeginDraw();
+    rt->Clear(D2D1::ColorF(0xDDE3EA));
+    p.caixa({ 0, 400, L, A }, 0x243B55);
+    float y = 20;
+    const auto por = [&](float x, int tamanho, int perfil, int camada, Vez::Mostra como) {
+        m.colaTamanho = tamanho;
+        const D2D1_SIZE_F t = Cola::tamanho(p, m, perfil, camada, como);
+        rt->SetTransform(D2D1::Matrix3x2F::Translation(x, y));
+        Cola::desenhar(p, t, m, perfil, camada, como);
+        rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        return t.height;
+    };
+    por(20, 0, 0, 1, Vez::TECLADO);
+    por(580, 1, 0, 2, Vez::TECLADO);
+    y += 260;
+    por(20, 0, 1, 2, Vez::AVISO);
+    y = 440;
+    por(20, 2, 1, 1, Vez::TECLADO);
+    y += 360;
+    por(20, 1, 1, 2, Vez::TECLADO);
+    if (FAILED(rt->EndDraw())) return 1;
+    p.soltar();
+    return salvarPng(wic.Get(), mapa.Get(), png) ? 0 : 1;
 }

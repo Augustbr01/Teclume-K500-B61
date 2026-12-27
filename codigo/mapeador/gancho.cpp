@@ -148,11 +148,11 @@ void Gancho::despachar() {
         if (!teclas.empty()) SendInput(static_cast<UINT>(teclas.size()), teclas.data(), sizeof(INPUT));
     }
     const int c = mapa_.camada();
-    if (c != camada_) {
+    if (c != camada_ || mapa_.travada() != travada_) {
         camada_ = c;
-        std::array<bool, N_TECLAS> usadas{};
-        bool acender = false;
-        if (c) for (size_t i = 0; i < N_TECLAS; i++) usadas[i] = mapa_.usada(c, static_cast<int>(i), acender);
-        if (aoMudarCamada_) aoMudarCamada_(acender ? c : 0, usadas);
+        travada_ = mapa_.travada();
+        CamadaAtiva a{ c, mapa_.perfil(), travada_ };
+        if (c) for (size_t i = 0; i < N_TECLAS; i++) a.usadas[i] = mapa_.usada(c, static_cast<int>(i), a.acender);
+        if (aoMudarCamada_) aoMudarCamada_(a);
     }
 }

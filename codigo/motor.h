@@ -20,6 +20,7 @@ struct Retrato {  // o que a janela mostra
     std::vector<std::wstring> recentes;
     int envios = 0, erros = 0;
     double msEnvio = 0;
+    int microfoneMudo = -1;                // 1 sim, 0 não, -1 não dá para saber
 };
 
 class Motor {
@@ -36,6 +37,8 @@ public:
     void caps(bool aceso) { caps_ = aceso; }
     void bloqueado(bool sim) { bloqueado_ = sim; }
     void realce(int camada, const std::array<bool, N_TECLAS>& usadas) { std::scoped_lock t(trava_); if (camada) realceTeclas_ = usadas; realceCamada_ = camada; }
+    void nivel(float v) { std::scoped_lock t(trava_); nivelPedido_ = v; }  // o volume de um programa, na fileira dos números
+    void teclasDoMicrofone(const std::array<bool, N_TECLAS>& t) { std::scoped_lock s(trava_); doMicrofone_ = t; }
     void foco(int minutos) { std::scoped_lock t(trava_); focoPedido_ = minutos; }  // 0 = parar
 
 private:
@@ -46,7 +49,8 @@ private:
     Retrato retrato_;
     std::vector<int> toques_;
     int focoPedido_ = -1, realceCamada_ = 0;
-    std::array<bool, N_TECLAS> realceTeclas_{};
+    std::array<bool, N_TECLAS> realceTeclas_{}, doMicrofone_{};
+    float nivelPedido_ = -1;
     std::atomic<bool> remirar_{ false }, caps_{ false }, bloqueado_{ false };
     HANDLE sair_ = nullptr;
     std::thread thread_;

@@ -55,6 +55,7 @@ std::wstring rotulo(const Acao& a, const Mapeamento& m) {
     case acao::MACRO: for (const Macro& x : m.macros) if (x.id == a.codigo) return x.nome; return L"Macro";
     case acao::MOUSE: return BOTOES[std::clamp(a.codigo, 0, acao::N_BOTOES - 1)];
     case acao::LUZES: return LUZES_[std::clamp(a.codigo, 0, acao::N_LUZES - 1)];
+    case acao::SOM: return a.codigo == acao::PROG_MAIS ? L"Vol +" : a.codigo == acao::PROG_MENOS ? L"Vol −" : a.codigo == acao::PROG_MUDO ? L"Mudo" : L"Mic";
     case acao::CAMADA: return a.codigo ? L"Camada " + std::to_wstring(a.codigo) : L"Camada ?";
     case acao::TRAVA: return L"Trava " + std::to_wstring(a.codigo);
     }
@@ -95,7 +96,7 @@ std::wstring arquivoMapa() {
 
 std::string escreverMapa(const Mapeamento& m) {
     std::ostringstream f;
-    f << "geral|" << m.ligado << '|' << m.acender << '|' << m.prazo << '\n';
+    f << "geral|" << m.ligado << '|' << m.acender << '|' << m.prazo << '|' << m.cola << '|' << m.colaLugar << '|' << m.colaTamanho << '\n';
     for (const Macro& x : m.macros) {
         f << "macro|" << x.id << '|' << proteger(x.nome) << '|' << x.modo << '|' << x.vezes << '|' << x.rapida << '|';
         for (size_t i = 0; i < x.passos.size(); i++) f << (i ? "," : "") << x.passos[i].tipo << ':' << x.passos[i].valor;
@@ -123,7 +124,7 @@ Mapeamento lerMapa(const std::string& texto) {
         const auto n = [&](size_t i) { return i < c.size() ? std::atoi(c[i].c_str()) : 0; };
         const auto t = [&](size_t i) { return i < c.size() ? abrirTexto(c[i]) : std::wstring{}; };
         if (c.empty()) continue;
-        if (c[0] == "geral") { m.ligado = n(1); m.acender = n(2); m.prazo = std::clamp(n(3), 100, 500); }
+        if (c[0] == "geral") { m.ligado = n(1); m.acender = n(2); m.prazo = std::clamp(n(3), 100, 500); if (c.size() > 6) { m.cola = n(4); m.colaLugar = std::clamp(n(5), 0, 2); m.colaTamanho = std::clamp(n(6), 0, 2); } }
         else if (c[0] == "macro" && m.macros.size() < 40) {
             Macro x{ n(1), t(2), {}, std::clamp(n(3), 0, 3), std::clamp(n(4), 1, 999), n(5) != 0 };
             if (c.size() > 6) for (const std::string& p : partir(c[6], ',')) {
@@ -136,6 +137,7 @@ Mapeamento lerMapa(const std::string& texto) {
         else if (c[0] == "tecla" && !m.perfis.empty() && n(1) >= 0 && n(1) < N_CAMADAS && n(2) >= 0 && n(2) < static_cast<int>(N_TECLAS) && n(3) >= 0 && n(3) < acao::N_GESTOS) {
             Acao a{ std::clamp(n(4), 0, acao::N_TIPOS - 1), n(5), n(6) & 15, n(7) != 0, t(8) };
             if ((a.tipo == acao::CAMADA || a.tipo == acao::TRAVA) && (a.codigo < 1 || a.codigo >= N_CAMADAS)) continue;
+            if (a.tipo == acao::SOM && (a.codigo < 0 || a.codigo >= acao::N_SONS)) continue;
             m.perfis.back().camadas[n(1)][n(2)][n(3)] = a;
         }
     }

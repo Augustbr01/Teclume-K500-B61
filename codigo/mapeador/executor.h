@@ -23,6 +23,8 @@ public:
     void tocar(const Macro& m, int esperaMs);
     void parar();
     bool tocando() const { return tocando_; }
+    void microfone(const std::wstring& id) { std::scoped_lock t(trava_); microfone_ = id; }  // vazio = o padrão do Windows
+    void aoMudarVolume(std::function<void(float)> f) { std::scoped_lock t(trava_); volume_ = std::move(f); }
 
 private:
     struct Pedido { Acao acao; bool comeca; };
@@ -33,6 +35,9 @@ private:
     bool esperar(int ms, bool soltarPara);
 
     std::function<void(int)> luzes_;
+    std::function<void(float)> volume_;
+    std::wstring microfone_;
+    void som(const Acao& a, bool comeca);
     std::mutex trava_;
     std::condition_variable aviso_, avisoMacro_;
     std::shared_ptr<const Mapeamento> m_;
@@ -40,7 +45,7 @@ private:
     Macro proxima_;
     int esperaProxima_ = 0, atual_ = 0;
     bool temProxima_ = false, sair_ = false, pararMacro_ = false, soltou_ = false;
-    int roda_ = 0;
+    Acao repete_;  // segurando a roda do mouse ou o volume, continua
     std::atomic<bool> tocando_{ false };
     std::thread pedidos_, macros_;
 };

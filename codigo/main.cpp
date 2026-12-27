@@ -1,6 +1,7 @@
 // Luzes do teclado: janela, ícone perto do relógio, atalhos e modos de conferência.
 #include "conferir.h"
 #include "entrada/digitacao.h"
+#include "tela/cola.h"
 #include "tela/paginas.h"
 #include <commdlg.h>
 #include <dwmapi.h>
@@ -10,15 +11,16 @@
 #include <chrono>
 
 namespace {
-constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6;
+constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6, COMBINACAO = WM_APP + 7;
 constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
-enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, BRILHO_ = 100, MODO_ = 300 };
+enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, MICROFONE_, BRILHO_ = 100, MODO_ = 300 };
 enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS };
 constexpr const wchar_t* CLASSE = L"LuzesDoTeclado";
 
 std::unique_ptr<Motor> motor;
 std::unique_ptr<Gancho> gancho;
 std::unique_ptr<Paginas> paginas;
+std::unique_ptr<Cola> cola;
 std::atomic<HWND> janela{ nullptr };
 Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> alvo;
 Entrada entrada;
@@ -82,6 +84,8 @@ void abrirMenu(HWND j) {
     SetMenuDefaultItem(menu, ABRIR, FALSE);
     AppendMenuW(menu, marca(a.ligado), LIGAR, L"Luzes ligadas");
     AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, L"Trocas de tecla ligadas");
+    const int mudo = motor->retrato().microfoneMudo;
+    AppendMenuW(menu, marca(mudo == 1) | (mudo < 0 ? MF_GRAYED : 0), MICROFONE_, L"Microfone mudo");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Efeito");
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), L"Brilho");
@@ -98,6 +102,7 @@ void abrirMenu(HWND j) {
     else if (i == SAIR) DestroyWindow(j);
     else if (i == LIGAR) trocar([](Ajustes& x) { x.ligado = !x.ligado; });
     else if (i == TECLAS_) paginas->ligarTeclas(!paginas->teclasLigadas());
+    else if (i == MICROFONE_) gancho->executor.pedir({ acao::SOM, acao::MIC_ALTERNA }, true);
     else if (i == SURPRESA) comandoLuz(acao::SURPRESA);
     else if (i == FOCO) comandoLuz(acao::FOCO);
     else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_)); });
@@ -125,6 +130,7 @@ void pintar(HWND j) {
         entrada.roda = 0;
         entrada.texto.clear();
         if (paginas->pediuArquivo()) PostMessageW(j, PROCURAR, 0, 0);
+        if (paginas->pediuCola() && cola) cola->demonstrar(paginas->mapa(), paginas->perfilVisto());
         if (alvo->EndDraw() == D2DERR_RECREATE_TARGET) { paginas->soltar(); alvo.Reset(); }
     }
     EndPaint(j, &ps);
@@ -155,6 +161,8 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
         gancho->programa(motor->retrato().programa);
         if (gancho->panico()) paginas->ligarTeclas(false);
         motor->caps(GetKeyState(VK_CAPITAL) & 1);
+        motor->teclasDoMicrofone(paginas->teclasDoMicrofone(motor->retrato().programa));
+        gancho->executor.microfone(motor->ajustes().microfone);
         if (const bool precisa = precisaDasTeclas(motor->ajustes()); precisa != escutando && escutarTeclas(j, precisa)) { escutando = precisa; embaixo = {}; }
         return 0;
     case WM_INPUT:
@@ -193,6 +201,7 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
             }
         } else entrada.texto += static_cast<wchar_t>(w);
         return 0;
+    case COMBINACAO: if (cola) cola->camada(paginas->mapa(), static_cast<int>(w >> 8), static_cast<int>(w & 255), l != 0); return 0;
     case COMANDO_LUZ: comandoLuz(static_cast<int>(w)); return 0;
     case PROCURAR: {
         wchar_t caminho[1024]{};
@@ -244,6 +253,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (__argc > 2 && !wcscmp(__wargv[1], L"--conferir")) return conferir(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--teclas")) return conferirTeclas(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--som")) return conferirSom(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--cola")) return fotografarCola(__wargv[2]);
     if (__argc > 4 && !wcscmp(__wargv[1], L"--testar")) return testar(__wargv[2], _wtoi(__wargv[3]), std::vector<std::wstring>(__wargv + 4, __wargv + __argc));
     if (__argc > 4 && !wcscmp(__wargv[1], L"--foto")) return fotografar(__wargv[2], _wtoi(__wargv[3]), _wtoi(__wargv[4]), std::vector<std::wstring>(__wargv + 5, __wargv + __argc));
     if (__argc > 1 && !wcscmp(__wargv[1], L"--sair")) {
@@ -261,8 +272,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     motor = std::make_unique<Motor>(lerAjustes(), true);
     gancho = std::make_unique<Gancho>(true,
         [](int qual) { if (HWND j = janela) PostMessageW(j, COMANDO_LUZ, static_cast<WPARAM>(qual), 0); },
-        [](int camada, const std::array<bool, N_TECLAS>& usadas) { motor->realce(camada, usadas); },
+        [](const CamadaAtiva& c) {
+            motor->realce(c.acender ? c.camada : 0, c.usadas);
+            if (HWND j = janela) PostMessageW(j, COMBINACAO, static_cast<WPARAM>(c.camada | c.perfil << 8), c.travada);
+        },
         [](int tecla, bool desceu) { if (HWND j = janela) PostMessageW(j, TROCADA, static_cast<WPARAM>(tecla), desceu); });
+    gancho->executor.microfone(motor->ajustes().microfone);
+    gancho->executor.aoMudarVolume([](float v) { motor->nivel(v); });
     paginas = std::make_unique<Paginas>(*motor, *gancho, true);
     if (!paginas->iniciar()) return 1;
     motor->comecar();
@@ -274,6 +290,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     HWND j = CreateWindowExW(0, CLASSE, L"Luzes do teclado", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1160, 820, nullptr, nullptr, inst, nullptr);
     if (!j) return 1;
     janela = j;
+    cola = std::make_unique<Cola>();
+    if (!cola->criar(inst)) cola.reset();
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     const int L = std::min<int>(area.right - area.left, static_cast<int>(1200 * escala(j))), A = std::min<int>(area.bottom - area.top, static_cast<int>(860 * escala(j)));
@@ -292,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     janela = nullptr;
+    cola.reset();
     gancho.reset();   // primeiro ele: solta qualquer tecla que ainda esteja apertada
     paginas.reset();
     motor.reset();

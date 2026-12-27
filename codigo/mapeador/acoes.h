@@ -3,11 +3,12 @@
 #include "nucleo/ajustes.h"
 
 namespace acao {
-enum Tipo { NORMAL, NADA, TECLA, TEXTO, ABRIR, MACRO, MOUSE, LUZES, CAMADA, TRAVA, N_TIPOS };
+enum Tipo { NORMAL, NADA, TECLA, TEXTO, ABRIR, MACRO, MOUSE, LUZES, CAMADA, TRAVA, SOM, N_TIPOS };  // os números vão para o arquivo: novo entra no fim
 enum Gesto { TOCAR, SEGURAR, DUPLO, N_GESTOS };
 enum Mod { CTRL = 1, SHIFT = 2, ALT = 4, WIN = 8 };
 enum Botao { ESQUERDO, DIREITO, MEIO, VOLTAR, AVANCAR, RODA_CIMA, RODA_BAIXO, N_BOTOES };
 enum Luz_ { LIGA_LUZ, PROXIMO_MODO, PROXIMA_PALETA, MAIS_BRILHO, MENOS_BRILHO, SURPRESA, FOCO, N_LUZES };
+enum Som_ { PROG_MAIS, PROG_MENOS, PROG_MUDO, MIC_ALTERNA, MIC_FALAR, N_SONS };  // em "texto", o programa
 enum Passo_ { DESCE, SOBE, ESPERA, CLIQUE };
 enum Repete { UMA_VEZ, VEZES, SEGURANDO, LIGA_DESLIGA };
 }
@@ -45,6 +46,8 @@ struct Macro {
 struct Mapeamento {
     bool ligado = false, acender = true;
     int prazo = 200;          // ms: a partir daí é "segurar"
+    bool cola = true;         // mostra na tela as teclas da combinação
+    int colaLugar = 0, colaTamanho = 1;  // embaixo, em cima, canto; pequena, média, grande
     std::vector<Perfil> perfis = std::vector<Perfil>(1);
     std::vector<Macro> macros;
     bool operator==(const Mapeamento&) const = default;
@@ -52,6 +55,7 @@ struct Mapeamento {
 
 inline bool configurada(const Gestos& g) { return g[0].tipo || g[1].tipo || g[2].tipo; }
 std::wstring rotulo(const Acao& a, const Mapeamento& m);
+inline bool doMicrofone(const Acao& a) { return a.tipo == acao::SOM && a.codigo >= acao::MIC_ALTERNA; }
 
 std::string escreverMapa(const Mapeamento& m);
 Mapeamento lerMapa(const std::string& texto);

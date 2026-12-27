@@ -1,4 +1,5 @@
 #include "mapeador/executor.h"
+#include "saida/sons.h"
 #include <shellapi.h>
 #include <chrono>
 #include <set>
@@ -96,22 +97,34 @@ void Executor::tocar(const Macro& m, int espera) {
     avisoMacro_.notify_all();
 }
 void Executor::parar() {
-    { std::scoped_lock t(trava_); pararMacro_ = true; temProxima_ = false; roda_ = 0; std::erase_if(fila_, [](const Pedido& p) { return p.comeca; }); }  // os "soltar" ficam
+    { std::scoped_lock t(trava_); pararMacro_ = true; temProxima_ = false; repete_ = {}; std::erase_if(fila_, [](const Pedido& p) { return p.comeca; }); }  // os "soltar" ficam
     avisoMacro_.notify_all();
 }
 
 void Executor::lacoPedidos() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     std::unique_lock t(trava_);
+    int cada = 0;  // ms até repetir
     while (!sair_) {
         const auto pronto = [&] { return sair_ || !fila_.empty(); };
-        if (roda_) aviso_.wait_for(t, std::chrono::milliseconds(70), pronto);  // segurando: continua rolando
+        if (repete_.tipo) aviso_.wait_for(t, std::chrono::milliseconds(cada), pronto);
         else aviso_.wait(t, pronto);
         if (sair_) break;
-        if (fila_.empty()) { if (roda_) { const int r = roda_; t.unlock(); mouse(r, true); t.lock(); } continue; }
+        if (fila_.empty()) {
+            if (!repete_.tipo) continue;
+            const Pedido r{ repete_, true };
+            cada = r.acao.tipo == acao::MOUSE ? 70 : 90;
+            t.unlock();
+            executar(r);
+            t.lock();
+            continue;
+        }
         const Pedido p = fila_.front();
         fila_.pop_front();
-        if (p.acao.tipo == acao::MOUSE && p.acao.codigo >= acao::RODA_CIMA) roda_ = p.comeca ? p.acao.codigo : 0;
+        if ((p.acao.tipo == acao::MOUSE && p.acao.codigo >= acao::RODA_CIMA) || (p.acao.tipo == acao::SOM && p.acao.codigo <= acao::PROG_MENOS)) {
+            repete_ = p.comeca ? p.acao : Acao{};
+            cada = p.acao.tipo == acao::MOUSE ? 70 : 380;  // no volume, um toque é um passo só
+        }
         t.unlock();
         executar(p);
         t.lock();
@@ -119,7 +132,9 @@ void Executor::lacoPedidos() {
     while (!fila_.empty()) {  // fechando: nenhum botão do mouse fica preso
         const Pedido p = fila_.front();
         fila_.pop_front();
-        if (!p.comeca && p.acao.tipo == acao::MOUSE) mouse(p.acao.codigo, false);
+        if (p.comeca) continue;
+        if (p.acao.tipo == acao::MOUSE) mouse(p.acao.codigo, false);
+        else if (p.acao.tipo == acao::SOM) { t.unlock(); som(p.acao, false); t.lock(); }  // e o microfone não fica aberto
     }
     CoUninitialize();
 }
@@ -127,10 +142,22 @@ void Executor::lacoPedidos() {
 void Executor::executar(const Pedido& p) {
     const Acao& a = p.acao;
     if (a.tipo == acao::MOUSE) mouse(a.codigo, p.comeca);
+    else if (a.tipo == acao::SOM) som(a, p.comeca);
     else if (!p.comeca) return;
     else if (a.tipo == acao::TEXTO) escrever(a.texto);
     else if (a.tipo == acao::ABRIR && !a.texto.empty()) ShellExecuteW(nullptr, nullptr, paraAbrir(a.texto).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     else if (a.tipo == acao::LUZES && luzes_) luzes_(a.codigo);
+}
+
+void Executor::som(const Acao& a, bool comeca) {
+    std::wstring mic;
+    std::function<void(float)> avisar;
+    { std::scoped_lock t(trava_); mic = microfone_; avisar = volume_; }
+    if (a.codigo == acao::MIC_FALAR) { mudarMicrofone(mic, !comeca); return; }  // fica mudo; abre só enquanto segura
+    if (!comeca) return;
+    if (a.codigo == acao::MIC_ALTERNA) { mudarMicrofone(mic, -1); return; }
+    const float v = a.codigo == acao::PROG_MUDO ? alternarMudo(a.texto) : mudarVolume(a.texto, a.codigo == acao::PROG_MAIS ? .05f : -.05f);
+    if (v >= 0 && avisar) avisar(v);
 }
 
 void Executor::lacoMacros() {

@@ -5,9 +5,11 @@
 #include "mapeador/executor.h"
 #include "mapeador/mapa.h"
 
+struct CamadaAtiva { int camada = 0, perfil = 0; bool travada = false, acender = false; std::array<bool, N_TECLAS> usadas{}; };
+
 class Gancho {
 public:
-    using AoMudarCamada = std::function<void(int camada, const std::array<bool, N_TECLAS>& usadas)>;
+    using AoMudarCamada = std::function<void(const CamadaAtiva&)>;
     Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada = nullptr);
     ~Gancho();
 
@@ -46,6 +48,7 @@ private:
     double ultimaGravada_ = 0;
     std::atomic<bool> gravando_{ false }, panico_{ false }, instalado_{ false };
     std::atomic<int> camada_{ 0 };
+    bool travada_ = false;
     Mapa mapa_;
     HHOOK gancho_ = nullptr;
     DWORD id_ = 0;

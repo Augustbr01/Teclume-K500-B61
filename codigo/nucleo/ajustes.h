@@ -41,6 +41,7 @@ struct Ajustes {
     std::array<uint32_t, N_TECLAS> desenho{};
     std::array<PorTecla, N_TECLAS> teclas{};
     std::wstring saidaSom;              // de onde o modo Música escuta; vazio = padrão do Windows
+    std::wstring microfone;             // o que as teclas cortam; vazio = padrão do Windows
     std::vector<Regra> regras;
     // A paleta que cada modo lembra; as de fábrica combinam com o nome (fogo laranja, chuva azul...).
     std::array<int, N_MODOS> paletaDoModo{ 1, 1, 1, 1, 0, 2, 1, 3, 5, 4, 8, 9, 0, 1, 1, 1 };

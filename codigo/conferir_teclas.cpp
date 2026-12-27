@@ -3,6 +3,7 @@
 #include "conferir.h"
 #include "entrada/digitacao.h"
 #include "mapeador/gancho.h"
+#include "tela/cola.h"
 #include <cstdio>
 #include <random>
 
@@ -90,6 +91,7 @@ int conferirTeclas(const wchar_t* relatorio) {
     { Mapeamento m = com({ 0, 1, 4, 6 }); m.prazo = 260; m.perfis[0].camadas[3][5][acao::DUPLO] = { acao::TEXTO, 0, 0, true, L"ação | \\p \\ 100% ✓\nfim\n" };
       m.perfis.push_back(m.perfis[0]); m.perfis[1].programa = L"Programação|1.exe"; m.perfis[1].pausado = true;
       m.macros = { { 7, L"Olá | mundo", { { acao::DESCE, 0x1E }, { acao::ESPERA, 35 }, { acao::SOBE, 0x1E }, { acao::CLIQUE, 1 } }, acao::VEZES, 12, true }, { 9, L"", {} } };
+      m.cola = false; m.colaLugar = 2; m.colaTamanho = 0; m.perfis[0].camadas[1][42][0] = { acao::SOM, acao::PROG_MENOS, 0, false, L"Spotify.exe" }; m.perfis[0].camadas[0][3][1] = { acao::SOM, acao::MIC_FALAR };
       certo("o arquivo volta igual", lerMapa(escreverMapa(m)) == m); }
     { Mapeamento m = base; m.perfis[0].camadas[2][59][0] = { acao::CAMADA, 2 }; m.perfis[0].camadas[2][A_][0] = { acao::ABRIR, 0, 0, false, L"google.com" };
       const Mapeamento n = lerMapa(escreverMapa(m)); Simula s(n); s.tecla(59, true); s.toque(A_); s.tecla(59, false); s.toque(A_);
@@ -101,6 +103,20 @@ int conferirTeclas(const wchar_t* relatorio) {
              { L"https://google.com", L"https://google.com" }, { L"notepad", L"notepad" }, { L"notepad.exe", L"notepad.exe" }, { L"C:\\Jogos\\a.exe", L"C:\\Jogos\\a.exe" }, { L"\"C:\\Meus Jogos\\a.exe\"", L"C:\\Meus Jogos\\a.exe" }, { L"spotify:", L"spotify:" }, { L"foto.png", L"foto.png" }, { L"", L"" } })
         certo("endereco de abrir", paraAbrir(de) == para);
     certo("arquivo vazio ou estragado nao derruba", lerMapa("") == Mapeamento{} && lerMapa("tecla|9|999|7|x\nperfil\nmacro|\ngeral\ntecla|0|3|0|8|9|0|0|\n").perfis.size() == 1);
+
+    certo("arquivo da versao anterior: a cola comeca ligada", lerMapa("geral|1|1|200\nperfil||0\n").cola && lerMapa("geral|1|1|200\n").prazo == 200);
+    certo("som com numero impossivel fica de fora", !configurada(lerMapa("geral|1|1|200\nperfil||0\ntecla|0|3|0|10|77|0|0|\n").perfis[0].camadas[0][3]));
+    { Mapeamento m = base; m.perfis[0].camadas[0][A_][0] = { acao::SOM, acao::MIC_FALAR }; Simula s(m); s.tecla(A_, true); s.espera(300); s.tecla(A_, false); igual("segurar para falar comeca e termina", s.tudo(), "comeca termina");
+      s.tecla(A_, true); s.mapa.soltarTudo(); s.anotar(); igual("desligar no meio da fala tambem termina", s.tudo(), "comeca termina"); }
+    { Vez v; v.camada(1, false, 0);
+      certo("cola: espera antes de aparecer", v.agora(100) == Vez::NADA && v.proximo(100) == Vez::ESPERA && v.agora(Vez::ESPERA) == Vez::TECLADO && v.qual(400) == 1);
+      v.camada(0, false, 500); certo("cola: soltou, some", v.agora(500) == Vez::NADA && v.proximo(500) > 1e300);
+      v.camada(1, false, 1000); v.camada(0, false, 1200); certo("cola: uso rapido nao pisca", v.agora(1400) == Vez::NADA);
+      v.camada(1, false, 2000); v.camada(2, true, 2100); certo("cola: ao ligar, mostra o teclado na hora", v.agora(2100) == Vez::TECLADO && v.qual(2100) == 2);
+      certo("cola: depois vira aviso e fica", v.agora(4200) == Vez::AVISO && v.agora(90000) == Vez::AVISO && v.proximo(90000) > 1e300);
+      v.camada(1, false, 91000); certo("cola: outra por cima mantem o aviso ate a hora", v.agora(91100) == Vez::AVISO && v.qual(91100) == 2 && v.agora(91400) == Vez::TECLADO && v.qual(91400) == 1);
+      v.camada(2, true, 92000); certo("cola: de volta, so o aviso", v.agora(92000) == Vez::AVISO);
+      v.camada(0, false, 93000); v.camada(2, true, 94000); certo("cola: ligada de novo, mostra outra vez", v.agora(94000) == Vez::TECLADO); }
 
     // Sorteio: 60 mil apertos ao acaso, com trocas ao acaso. No fim, nenhuma tecla pode ficar presa.
     std::mt19937 dado(11);
@@ -146,7 +162,7 @@ int conferirTeclas(const wchar_t* relatorio) {
     // Pelo Windows de verdade, com teclas marcadas que ninguém mais recebe.
     std::atomic<int> camadas{ 0 };
     std::atomic<int> avisos{ 0 };
-    Gancho g(true, nullptr, [&](int c, const std::array<bool, N_TECLAS>& u) { if (c == 1 && u[I_] && !u[W_]) camadas++; }, [&](int k, bool desce) { if (k == I_ && desce) avisos++; });
+    Gancho g(true, nullptr, [&](const CamadaAtiva& a) { if (a.camada == 1 && a.acender && !a.travada && a.usadas[I_] && !a.usadas[W_]) camadas++; }, [&](int k, bool desce) { if (k == I_ && desce) avisos++; });
     g.emTeste = true;
     Mapeamento m = com({ 0 });
     m.macros = { { 1, L"ab", { { acao::DESCE, 0x1E }, { acao::ESPERA, 30 }, { acao::SOBE, 0x1E } }, acao::VEZES, 3 } };
@@ -189,6 +205,37 @@ int conferirTeclas(const wchar_t* relatorio) {
     certo("Windows: Esc cinco vezes desliga", g.panico() && !g.instalado());
     if (g.instalado()) { m.ligado = false; g.mudar(m); Sleep(100); }
     certo("Windows: desligar solta o gancho", !g.instalado());
+    // A cola de verdade: aparece, não tira ninguém da frente, deixa o clique passar e some.
+    {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        Cola cola;
+        certo("cola: janela criada", cola.criar(GetModuleHandleW(nullptr)));
+        const auto andar = [](int ms) { MSG w; for (const ULONGLONG fim = GetTickCount64() + ms; GetTickCount64() < fim; Sleep(2)) while (PeekMessageW(&w, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&w); };
+        // Quem está na frente pode mudar por fora durante o teste; o que não pode é a frente vir para este programa.
+        const HWND frente = GetForegroundWindow();
+        const auto daFrente = [] { DWORD dono = 0; GetWindowThreadProcessId(GetForegroundWindow(), &dono); return dono; };
+        const Mapeamento c = com({ 0, 2 });
+        cola.camada(c, 0, 1, false);
+        andar(150); certo("cola: ainda escondida", !cola.visivel());
+        andar(450); certo("cola: apareceu", cola.visivel());
+        RECT r{};
+        GetWindowRect(cola.janela(), &r);
+        MONITORINFO i{ sizeof i };
+        GetMonitorInfoW(MonitorFromWindow(cola.janela(), MONITOR_DEFAULTTONEAREST), &i);
+        certo("cola: cabe na tela", r.right - r.left > 300 && r.left >= i.rcWork.left && r.right <= i.rcWork.right && r.top >= i.rcWork.top && r.bottom <= i.rcWork.bottom);
+        certo("cola: o clique passa direto", WindowFromPoint({ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }) != cola.janela());
+        certo("cola: nao tira a janela da frente", GetForegroundWindow() != cola.janela() && daFrente() != GetCurrentProcessId());
+        certo("cola: marcada para nunca ir para a frente", (GetWindowLongPtrW(cola.janela(), GWL_EXSTYLE) & (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) == (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT));
+        if (GetForegroundWindow() != frente) std::fprintf(arq, "aviso: a janela da frente mudou por fora (processo %lu, este e %lu)\n", daFrente(), GetCurrentProcessId());
+        cola.camada(c, 0, 0, false); andar(250); certo("cola: sumiu", !cola.visivel());
+        cola.camada(c, 0, 2, true); andar(2400);
+        RECT q{};
+        GetWindowRect(cola.janela(), &q);
+        certo("cola: vira aviso pequeno", cola.visivel() && q.bottom - q.top < (r.bottom - r.top) / 3);
+        cola.camada(c, 0, 0, false); andar(250); certo("cola: aviso sumiu", !cola.visivel());
+        Mapeamento sem = c; sem.cola = false;
+        cola.camada(sem, 0, 1, false); andar(600); certo("cola: desligada nos ajustes nao aparece", !cola.visivel());
+    }
     std::fprintf(arq, "total: %d conferencias, %d falhas\n", feitos, falhas);
     std::fclose(arq);
     return falhas;
