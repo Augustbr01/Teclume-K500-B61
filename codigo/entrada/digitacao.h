@@ -17,7 +17,7 @@ inline bool precisaDasTeclas(const Ajustes& a) {
     const auto usa = [](const Visual& v) { return v.reacao != SEM_REACAO || v.modo == CALOR; };
     for (const PorTecla& t : a.teclas) if (t.reacao > SEM_REACAO || t.efeito == DE_MODO + CALOR) return a.ligado;
     for (const Regra& r : a.regras) if (usa(r.visual)) return a.ligado;
-    return a.ligado && usa(a.visual);
+    return a.ligado && (usa(a.visual) || (a.silencio.ligado && usa(a.silencio.visual)));
 }
 inline bool escutarTeclas(HWND janela, bool sim) {  // também com outro programa na frente
     const RAWINPUTDEVICE d{ 1, 6, static_cast<DWORD>(sim ? RIDEV_INPUTSINK : RIDEV_REMOVE), sim ? janela : nullptr };

@@ -73,19 +73,25 @@ void irParaPerfil(int id) {  // 0 = o próximo
 
 void comandoLuz(int qual) {
     if (qual >= acao::PEDE_PERFIL) { irParaPerfil(qual - acao::PEDE_PERFIL); return; }
+    const bool semSom = motor->retrato().semSom;  // muda o efeito que está aceso agora
     switch (qual) {
     case acao::LIGA_LUZ: trocar([](Ajustes& a) { a.ligado = !a.ligado; }); break;
-    case acao::PROXIMO_MODO: trocar([](Ajustes& a) { escolherModo(a, (a.visual.modo + 1) % N_MODOS); }); break;
-    case acao::PROXIMA_PALETA: trocar([](Ajustes& a) { a.paletaDoModo[a.visual.modo] = a.visual.paleta = (a.visual.paleta + 1) % static_cast<int>(paletas().size()); }); break;
+    case acao::PROXIMO_MODO: trocar([&](Ajustes& a) {
+        int m = ((semSom ? a.silencio.visual : a.visual).modo + 1) % N_MODOS;
+        if (semSom && m == MUSICA) m++;  // no silêncio ele fica apagado
+        escolherModo(a, m, semSom);
+    }); break;
+    case acao::PROXIMA_PALETA: trocar([&](Ajustes& a) { Visual& v = semSom ? a.silencio.visual : a.visual; a.paletaDoModo[v.modo] = v.paleta = (v.paleta + 1) % static_cast<int>(paletas().size()); }); break;
     case acao::MAIS_BRILHO: trocar([](Ajustes& a) { a.brilho = std::min(100, a.brilho + 10); }); break;
     case acao::MENOS_BRILHO: trocar([](Ajustes& a) { a.brilho = std::max(5, a.brilho - 10); }); break;
-    case acao::SURPRESA: trocar(surpreender); break;
+    case acao::SURPRESA: trocar([&](Ajustes& a) { surpreender(a, semSom); }); break;
     case acao::FOCO: motor->foco(motor->retrato().foco < 0 ? 25 : 0); break;
     }
 }
 
 void abrirMenu(HWND j) {
     const Ajustes a = motor->ajustes();
+    const bool semSom = motor->retrato().semSom;
     const auto marca = [](bool m) -> UINT { return MF_STRING | (m ? MF_CHECKED : MF_UNCHECKED); };
     HMENU menu = CreatePopupMenu(), brilho = CreatePopupMenu(), modo = CreatePopupMenu(), perfil = CreatePopupMenu();
     const Conjuntos& perfis = paginas->conjuntos();
@@ -95,7 +101,7 @@ void abrirMenu(HWND j) {
         AppendMenuW(perfil, marca(p == perfis.atual), PERFIL_ + p, n.c_str());
     }
     for (int b : { 100, 75, 50, 25, 10 }) AppendMenuW(brilho, marca(a.brilho == b), BRILHO_ + b, (std::to_wstring(b) + L"%").c_str());
-    for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca(a.visual.modo == m), MODO_ + m, tr(MODOS[m].nome).c_str());
+    for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca((semSom ? a.silencio.visual : a.visual).modo == m) | (semSom && m == MUSICA ? MF_GRAYED : 0), MODO_ + m, tr(MODOS[m].nome).c_str());
     AppendMenuW(menu, MF_STRING, ABRIR, tr(L"Abrir a janela").c_str());
     SetMenuDefaultItem(menu, ABRIR, FALSE);
     AppendMenuW(menu, marca(a.ligado), LIGAR, tr(L"Luzes ligadas").c_str());
@@ -123,7 +129,7 @@ void abrirMenu(HWND j) {
     else if (i == SURPRESA) comandoLuz(acao::SURPRESA);
     else if (i == FOCO) comandoLuz(acao::FOCO);
     else if (i >= PERFIL_) { if (i - PERFIL_ < perfis.lista.size()) irParaPerfil(perfis.lista[i - PERFIL_].id); }
-    else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_)); });
+    else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_), semSom); });
     else if (i > BRILHO_) trocar([&](Ajustes& x) { x.brilho = static_cast<int>(i - BRILHO_); });
 }
 
@@ -275,6 +281,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (__argc > 2 && !wcscmp(__wargv[1], L"--perfis")) return conferirPerfis(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--som")) return conferirSom(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--silencio")) return conferirSilencio(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--cola")) return fotografarCola(__wargv[2], __argc > 3 ? _wtoi(__wargv[3]) : 1);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--idiomas")) return conferirIdiomas(__wargv[2], __argc > 3 ? _wtoi(__wargv[3]) : 0);
     if (__argc > 4 && !wcscmp(__wargv[1], L"--testar")) return testar(__wargv[2], _wtoi(__wargv[3]), std::vector<std::wstring>(__wargv + 4, __wargv + __argc));

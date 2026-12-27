@@ -11,8 +11,8 @@
 
 struct NomeModo { const wchar_t* nome; const wchar_t* explica; bool paleta, velocidade; };
 extern const std::array<NomeModo, N_MODOS> MODOS;
-void escolherModo(Ajustes& a, int modo);
-void surpreender(Ajustes& a);
+void escolherModo(Ajustes& a, int modo, bool semSom = false);  // semSom: o efeito de quando nada toca
+void surpreender(Ajustes& a, bool semSom = false);
 std::wstring nomeTecla(int k, bool longo = false);
 std::wstring nomePrograma(const std::wstring& arquivo);
 std::wstring nomeCombinacao(const Perfil& p, int camada);
@@ -45,13 +45,18 @@ public:
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA, LISTA, NOVO, APAGAR };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA, LISTA, NOVO, APAGAR, SILENCIO };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
-    bool pintando() const { return pagina == EFEITOS && a_.visual.modo == DESENHO; }
+    Visual& visto() { return semSom_ && pagina == EFEITOS ? a_.silencio.visual : a_.visual; }  // o efeito que a página está mudando
+    bool pintando() { return pagina == EFEITOS && visto().modo == DESENHO && (!semSom_ || a_.silencio.ligado); }
     void teclado(Caixa c, const Luzes& l);
     void efeitos(Caixa c);
+    bool aba(float& x, float y, uint32_t id, const std::wstring& t, uint32_t cor, bool esta, wchar_t icone);
+    void comOuSemSom(Caixa c);
+    void quandoTrocar(Caixa c);
+    std::wstring nomeSaida() const;
     void cartao(Caixa c, int modo);
     void escolhas(Caixa c);
     void pintar(const std::function<uint32_t(size_t)>& cor);
@@ -123,6 +128,7 @@ private:
     float rolagem_ = 0, semMudarMapa_ = -1;
     bool perguntou_ = false;  // a pergunta do modelo abre sozinha uma vez por vez que o programa abre
     bool procurar_ = false, verCola_ = false, querSons_ = false;
+    bool semSom_ = false;  // em Efeitos: escolhendo o de quando nada toca
     int aba_ = 0;  // som: música, só um programa, microfone
     const bool guardar_;
     Ajustes a_;

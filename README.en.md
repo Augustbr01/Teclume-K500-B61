@@ -18,9 +18,12 @@ Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that
 **Lights**
 - 16 effects: copy the screen, follow the music, album colors, PC usage, fire, rain, aurora and more
 - The cover colors of the album that is playing, in any effect with a palette
+- One effect with sound and another for when nothing is playing, switched automatically
 - Reactions when you type, and a separate light for each key
 - Volume bar and focus timer on the number row
 - Different lights for each program
+
+![No sound tab, with the effect for when nothing is playing](docs/en/no-sound.png)
 
 **Keys**
 - Combos: hold Caps Lock, for example, and I J K L become arrow keys
@@ -58,6 +61,7 @@ Key remapping starts turned off. Closing the window leaves the app next to the c
 
 - **Emergency:** press Esc five times in a row and all key remapping turns off.
 - **The FN key cannot be changed**, because the keyboard does not tell Windows when it is pressed.
+- **Effect without sound:** in **Effects**, open **No sound** and pick one. The button with the waiting time sets what counts as sound: one output, only the Spotify app or any program. If it never switches with "One output", another program may be playing there; use "Only Spotify".
 - **Online games:** macros and key remapping may be forbidden. Check the rules first.
 - **Microphone:** the button mutes the microphone in Windows, for every program. In "Push to talk" mode, it stays muted after you close the app.
 - **Saved texts** are kept unprotected in `teclas.txt` and `perfis.txt`. Do not put passwords in them.
@@ -88,7 +92,7 @@ The code and its comments are in Portuguese.
 - `saida`: sending colors to the keyboard, program volume, microphone and startup with Windows
 - `mapeador`: key remapping, combos ("camadas" in the code), macros and profiles ("conjuntos" in the code)
 - `tela`: window, controls and the on-screen guide
-- `conferir*.cpp`: checks that run without opening the window (`--conferir`, `--teclas`, `--perfis`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
+- `conferir*.cpp`: checks that run without opening the window (`--conferir`, `--teclas`, `--perfis`, `--som`, `--silencio`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
 
 ### If you change the code
 

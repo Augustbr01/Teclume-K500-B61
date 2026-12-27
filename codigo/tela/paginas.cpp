@@ -23,16 +23,24 @@ const std::array<NomeModo, N_MODOS> MODOS = { {
     { L"Desenho", L"As cores que você pintou, tecla por tecla.", false, false },
 } };
 
-void escolherModo(Ajustes& a, int m) { a.visual.modo = m; a.visual.paleta = a.paletaDoModo[m]; }
+void escolherModo(Ajustes& a, int m, bool semSom) {
+    Visual& v = semSom ? a.silencio.visual : a.visual;
+    if (semSom) {
+        a.silencio.ligado = true;
+        if (v.minhas == Visual{}.minhas) v.minhas = a.visual.minhas;  // ainda as de fábrica: começa das que a pessoa montou
+    }
+    v.modo = m; v.paleta = a.paletaDoModo[m];
+}
 
-void surpreender(Ajustes& a) {
+void surpreender(Ajustes& a, bool semSom) {
     static std::mt19937 dado{ std::random_device{}() };
     const auto sorte = [](int de, int ate) { return std::uniform_int_distribution<int>(de, ate)(dado); };
     int m;
-    do m = sorte(ONDA, VARREDURA); while (m == a.visual.modo);
+    do m = sorte(ONDA, VARREDURA); while (m == a.visual.modo || (semSom && m == a.silencio.visual.modo));
     a.paletaDoModo[m] = sorte(0, minhasCores() - 1);
-    escolherModo(a, m);
-    a.visual.velocidade = sorte(30, 70);
+    escolherModo(a, m, semSom);
+    (semSom ? a.silencio.visual : a.visual).velocidade = sorte(30, 70);
+    if (semSom) return;
     a.visual.reacao = sorte(BRILHO, CRUZ);
     a.visual.corReacao = sorte(0, 2);
 }
@@ -95,8 +103,9 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     cabecalho({ x, 20, w, 52 });
     float y = 84;
     if (pagina == MUDAR) { combinacoes({ x, y, w, 40 }); y += 50; }
+    if (pagina == EFEITOS) { comOuSemSom({ x, y - 4, w, 40 }); y += 44; }
     if (pagina <= PRONTOS) {
-        const float h = std::min((w - 28) * (BASE - TOPO + 8) / (DIREITA - ESQUERDA + 8), A * (pagina == MUDAR ? .3f : .325f)) + 24;
+        const float h = std::min((w - 28) * (BASE - TOPO + 8) / (DIREITA - ESQUERDA + 8), A * (pagina == MUDAR ? .3f : pagina == EFEITOS ? .285f : .325f)) + 24;
         const Caixa topo{ x, y, w, h };
         painel(topo);
         if (pagina == MUDAR) tecladoMapa(topo.menor(12), mapa_.perfis[perfil_], camadaVista_);
@@ -112,7 +121,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
         y += h + 12;
     }
     const Caixa resto{ x, y, w, A - y - 24 };
-    saidas_.ligar(pagina == AJUSTES || janelinha_ == SOM);
+    saidas_.ligar(pagina == AJUSTES || janelinha_ == SOM || janelinha_ == SILENCIO);
     if (pagina == EFEITOS) efeitos(resto);
     else if (pagina == REACOES) reacoes(resto);
     else if (pagina == POR_TECLA) porTecla(resto);
@@ -125,6 +134,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     if (janelinha) { ui_.trocar(e); abrirJanelinha(L, A); }
     sons_.ligar(querSons_);
 
+    if (pagina == EFEITOS && a_.silencio.ligado && (a_.visual != antes.visual || a_.silencio.visual != antes.silencio.visual || a_.desenho != antes.desenho || !antes.silencio.ligado)) motor_.prever(semSom_);
     alterado(mapaAntes, !desfez_);
     if (!(a_ == antes)) { motor_.mudar(a_); semMudar_ = 0; }
     else if (semMudar_ >= 0 && (semMudar_ += dt) > .6f) guardarJa();
@@ -223,13 +233,13 @@ void Paginas::cabecalho(Caixa c) {
     if (semModelo && acao(nome(L"confirmar"), L"Confirmar o teclado", 0xE765, true)) janelinha_ = MODELO;
     if (parado && acao(nome(L"ligarTroca"), L"Ligar as trocas", 0xE7E8, true)) mapa_.ligado = true;
     if (pagina == EFEITOS) {
-        if (acao(nome(L"surpresa"), L"Me surpreenda", 0xE8B1)) surpreender(a_);
-        if (a_.visual.modo == MUSICA || a_.visual.modo == ALBUM) { if (acao(nome(L"irSaida"), L"De onde vem o som", 0xE767)) janelinha_ = SOM; }
-        if (a_.visual.modo == DESENHO) {
+        if (acao(nome(L"surpresa"), L"Me surpreenda", 0xE8B1)) surpreender(a_, semSom_);
+        if (visto().modo == MUSICA || visto().modo == ALBUM) { if (acao(nome(L"irSaida"), L"De onde vem o som", 0xE767)) janelinha_ = SOM; }
+        if (visto().modo == DESENHO) {
             if (desenhoAntes_ && acao(nome(L"voltarDesenho"), L"Desfazer", 0xE7A7)) { std::swap(a_.desenho, *desenhoAntes_); desenhoAntes_.reset(); }
         } else if (acao(nome(L"foto"), L"Transformar em desenho", 0xE771)) {
             pintar([&](size_t i) { return paraHex(r_.luzes[i] * (1 / std::max(1.f, r_.luzes[i].maior()))); });
-            escolherModo(a_, DESENHO);
+            escolherModo(a_, DESENHO, semSom_);
         }
     }
     if (pagina == MUDAR || pagina == PRONTOS)
@@ -241,7 +251,7 @@ void Paginas::cabecalho(Caixa c) {
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
     const bool lista = janelinha_ == LISTA;  // esta abre embaixo do seletor, como um menu
-    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : janelinha_ == NOVO ? 230.f : janelinha_ == APAGAR ? 160.f : 460.f);
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : janelinha_ == NOVO ? 230.f : janelinha_ == APAGAR ? 160.f : janelinha_ == SILENCIO ? 330.f : 460.f);
     const Caixa c = lista ? Caixa{ 12, 116, 290, alturaDaLista() } : Caixa{ (L - w) / 2, (A - h) / 2, w, h };
     p_.caixa({ 0, 0, L, A }, 0x000000, 0, lista ? .4f : .62f);
     p_.caixa(c, PAINEL, 16);
@@ -255,6 +265,7 @@ void Paginas::abrirJanelinha(float L, float A) {
     else if (janelinha_ == IDIOMA) qualIdioma(c);
     else if (janelinha_ == NOVO) novoPerfil(c);
     else if (janelinha_ == APAGAR) confirmarApagar(c);
+    else if (janelinha_ == SILENCIO) quandoTrocar(c);
     else if (lista) listaDePerfis(c);
     else ondeVale(c);
     if (!lista) {
@@ -364,14 +375,72 @@ void Paginas::miniTeclado(Caixa c, const Luzes& l) {
 
 void Paginas::cartao(Caixa c, int m) {
     const uint32_t id = nome(L"modo", m);
-    if (ui_.clique(id, c)) escolherModo(a_, m);
-    const bool este = a_.visual.modo == m;
+    const bool serve = !semSom_ || m != MUSICA;  // sem som, o efeito Música fica apagado
+    if (serve && ui_.clique(id, c)) escolherModo(a_, m, semSom_);
+    const bool este = visto().modo == m && (!semSom_ || a_.silencio.ligado);
     p_.caixa(c, este ? 0x232036 : PAINEL, 12);
-    p_.caixa(c, 0xFFFFFF, 12, .05f * ui_.anima(id, ui_.sobre(id, c) ? 1.f : 0.f));
+    p_.caixa(c, 0xFFFFFF, 12, .05f * ui_.anima(id, serve && ui_.sobre(id, c) ? 1.f : 0.f));
     if (este) p_.borda(c, DESTAQUE, 12, 2);
     const float s = (c.w - 20) / (DIREITA - ESQUERDA), h = (BASE - TOPO) * s, y = c.y + (c.h - h - 20) / 2;
-    miniTeclado({ c.x + 10, y, c.w - 20, h }, (*minis_)[m].luzes);
-    p_.texto(MODOS[m].nome, { c.x + 4, c.y + c.h - 24, c.w - 8, 20 }, 12.5f, este ? TEXTO : 0xBFC4D0, este ? 600 : 400, Lado::Meio);
+    miniTeclado({ c.x + 10, y, c.w - 20, h }, serve ? (*minis_)[m].luzes : Luzes{});
+    p_.texto(MODOS[m].nome, { c.x + 4, c.y + c.h - 24, c.w - 8, 20 }, 12.5f, este ? TEXTO : serve ? 0xBFC4D0 : 0x5A6070, este ? 600 : 400, Lado::Meio);
+}
+
+// Em cima da página Efeitos: qual dos dois efeitos está sendo escolhido e, no de sem som, quando ele entra.
+void Paginas::comOuSemSom(Caixa c) {
+    Silencio& s = a_.silencio;
+    p_.texto(L"Quando:", { c.x + 2, c.y, 62, c.h }, 13, FRACO);
+    float x = c.x + 64;
+    const bool antes = semSom_;
+    if (aba(x, c.y, nome(L"comSom"), tr(s.ligado ? L"Com som" : L"Sempre"), DESTAQUE, !antes, 0xE767)) semSom_ = false;
+    if (aba(x, c.y, nome(L"semSom"), tr(L"Sem som"), s.ligado ? DESTAQUE : 0x8A90A0, antes, 0xE74F)) semSom_ = true;
+    if (semSom_ != antes && s.ligado) motor_.prever(semSom_);
+    x += 8;
+    if (!s.ligado) {
+        if (!antes) p_.texto(L"Outro efeito quando nada toca? Escolha em “Sem som”.", { x, c.y, c.x + c.w - x, c.h }, 13, FRACO);
+        return;
+    }
+    if (a_.ligado) {  // o que o programa está percebendo agora
+        p_.circulo(x + 4, c.y + 20, 4, r_.previa ? DESTAQUE : r_.temSom ? 0x3DDC97 : 0x6B7080);
+        p_.texto(r_.previa ? tr(L"Mostrando este") : r_.temSom ? tr(L"Agora: com som") : r_.semSom ? tr(L"Agora: sem som") : trf(L"Troca em {} s", std::to_wstring(static_cast<int>(std::ceil(r_.trocaEm)))),
+                 { x + 16, c.y, 150, c.h }, 13, FRACO);
+    }
+    if (!antes) return;
+    float dir = c.x + c.w - 156;
+    ui_.chave(nome(L"trocarSozinho"), { dir, c.y, 156, c.h }, L"Trocar sozinho", L"", s.ligado);
+    const std::wstring quanto = trf(L"Depois de {}", s.espera % 60 ? std::to_wstring(s.espera) + L" s" : std::to_wstring(s.espera / 60) + L" min");
+    const float w = p_.largura(quanto, 13, 600) + 52;
+    dir -= w + 14;
+    if (ui_.botao(nome(L"quandoTrocar"), { dir, c.y + 3, w, 34 }, quanto, false, 0xE916)) janelinha_ = SILENCIO;
+}
+
+std::wstring Paginas::nomeSaida() const {
+    for (const SaidaDeSom& s : saidas_.agora()) if (s.id == a_.saidaSom) return s.nome;
+    return a_.saidaSom.empty() ? L"Padrão do Windows" : L"Escolhida, mas desligada";
+}
+
+// Que som conta e quanto tempo de silêncio até trocar.
+void Paginas::quandoTrocar(Caixa c) {
+    Silencio& s = a_.silencio;
+    const float x = c.x + 20, w = c.w - 40;
+    p_.texto(L"Quando trocar de efeito", { x, c.y + 16, w - 40, 26 }, 17, TEXTO, 700);
+    p_.texto(L"Que som conta", { x, c.y + 54, w, 20 }, 13, FRACO);
+    ui_.opcoes(nome(L"queSom"), { x, c.y + 78, w, 38 }, { L"Uma saída", L"Só o Spotify", L"Qualquer som" }, s.onde);
+    if (s.onde == SOM_DA_SAIDA) {
+        p_.texto(nomeSaida(), { x, c.y + 124, w - 100, 20 }, 13.5f, TEXTO, 600);
+        p_.texto(L"A mesma que o efeito Música ouve.", { x, c.y + 144, w - 100, 20 }, 13, FRACO);
+        if (ui_.botao(nome(L"mudarSaida"), { x + w - 88, c.y + 126, 88, 34 }, L"Trocar")) janelinha_ = SOM;
+    } else {
+        p_.texto(s.onde == SOM_DO_SPOTIFY ? L"O aplicativo do Spotify neste PC. Discord, jogos e vídeos não contam." : L"Música, vídeo, jogo ou conversa: qualquer programa conta. Os avisos do Windows, não.",
+                 { x, c.y + 124, w, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
+    }
+    p_.texto(L"Quanto tempo sem som até trocar", { x, c.y + 180, w, 20 }, 13, FRACO);
+    constexpr int TEMPOS[] = { 2, 5, 15, 60 };
+    int t = static_cast<int>(std::find(std::begin(TEMPOS), std::end(TEMPOS), s.espera) - std::begin(TEMPOS));
+    if (t > 3) t = -1;
+    if (ui_.opcoes(nome(L"espera"), { x, c.y + 204, w, 38 }, { L"2 s", L"5 s", L"15 s", L"1 min" }, t)) s.espera = TEMPOS[t];
+    p_.texto(L"Quando o som volta, o efeito com som volta na hora. Programas com luz própria ficam sempre com a deles.", { x, c.y + 256, w, 40 }, 13, FRACO, 400, Lado::Esquerda, true);
+    if (!r_.quemToca.empty()) p_.texto(trf(L"Tocando agora: {}", nomePrograma(r_.quemToca)), { x, c.y + 298, w, 20 }, 13, 0x3DDC97, 500);
 }
 
 void Paginas::efeitos(Caixa c) {
@@ -392,7 +461,16 @@ void Paginas::pintar(const std::function<uint32_t(size_t)>& cor) {
 
 void Paginas::escolhas(Caixa c) {
     painel(c);
-    Visual& v = a_.visual;
+    if (semSom_ && !a_.silencio.ligado) {
+        const std::wstring usar = trf(L"Usar {}", tr(MODOS[a_.silencio.visual.modo].nome));
+        const float w = p_.largura(usar, 13, 600) + 60, m = c.y + c.h / 2;
+        p_.icone(0xE74F, { c.x, m - 78, c.w, 34 }, 26, DESTAQUE);
+        p_.texto(L"Escolha em cima o efeito de quando nada toca", { c.x, m - 38, c.w, 26 }, 17, TEXTO, 600, Lado::Meio);
+        p_.texto(L"Ele entra sozinho no silêncio, e o de sempre volta junto com o som.", { c.x, m - 12, c.w, 22 }, 13, FRACO, 400, Lado::Meio);
+        if (ui_.botao(nome(L"ligarSemSom"), { c.x + (c.w - w) / 2, m + 24, w, 36 }, usar, true, 0xE7E8)) escolherModo(a_, a_.silencio.visual.modo, true);
+        return;
+    }
+    Visual& v = visto();
     const NomeModo& n = MODOS[v.modo];
     const float x = c.x + 20, meio = c.x + c.w * .56f, dir = c.x + c.w - meio - 20, y = c.y + 52;
     const float depois = p_.largura(n.nome, 17, 700) + 14;

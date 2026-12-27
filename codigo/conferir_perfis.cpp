@@ -65,6 +65,8 @@ int conferirPerfis(const wchar_t* relatorio) {
     const auto qualquerLuz = [&](Ajustes& a) {
         a.ligado = sorte(0, 4) != 0; a.brilho = sorte(5, 100); a.caps = sorte(0, 1); a.barraVolume = sorte(0, 1);
         a.visual = { sorte(0, N_MODOS - 1), sorte(0, coresDoAlbum()), sorte(0, 100), sorte(0, 3), sorte(0, 2), sorte(0, 2), sorte(0, 1), sorte(0, 4), sorte(0, 2), sorte(0, 1), { sorte(0, 0xFFFFFF), sorte(0, 0xFFFFFF), 7 } };
+        a.silencio = { sorte(0, 1) != 0, sorte(0, 2), sorte(1, 60), a.visual };
+        a.silencio.visual.modo = sorte(0, N_MODOS - 1); a.silencio.visual.paleta = sorte(0, coresDoAlbum()); a.silencio.visual.minhas[1] = sorte(0, 0xFFFFFF);
         for (uint32_t& c : a.desenho) c = static_cast<uint32_t>(sorte(0, 0xFFFFFF));
         for (int& q : a.paletaDoModo) q = sorte(0, coresDoAlbum());
         for (PorTecla& t : a.teclas) t = sorte(0, 2) ? PorTecla{} : PorTecla{ sorte(0, DE_MODO + N_MODOS - 1), sorte(0, 0xFFFFFF), sorte(-1, 4), sorte(0, 3), sorte(0, 0xFFFFFF) };
@@ -93,6 +95,20 @@ int conferirPerfis(const wchar_t* relatorio) {
         quaisquerTeclas(x.p.mapa_);
         x.p.semMudar_ = x.p.semMudarMapa_ = 0;
     };
+
+    {   // o que se escreve é o que se lê, e arquivo de antes disto começa desligado
+        Ajustes a, b;
+        for (int i = 0; i < 200; i++) {
+            qualquerLuz(a);
+            const auto escrito = escreverLuzes(a);
+            lerLuzes([&](const std::wstring& k) { for (const auto& [c, v] : escrito) if (c == k) return v; return std::wstring{}; }, b);
+            if (!(a.silencio == b.silencio)) { certo("efeito sem som: ida e volta", false); break; }
+        }
+        lerLuzes([](const std::wstring&) { return std::wstring{}; }, b);
+        certo("arquivo antigo: sem som desligado", b.silencio == Silencio{} && !b.silencio.ligado);
+        a.visual.reacao = ANEL; a.visual.wasd = 1; a.silencio.visual.reacao = SEM_REACAO;
+        certo("sem som: reacoes e WASD de sempre", visualSemSom(a).reacao == ANEL && visualSemSom(a).wasd == 1 && visualSemSom(a).modo == a.silencio.visual.modo);
+    }
 
     // Primeira vez, sem arquivo nenhum
     limpar();

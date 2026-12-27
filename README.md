@@ -18,9 +18,12 @@ Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para W
 **Luzes**
 - 16 efeitos: copiar a tela, acompanhar a música, cores do álbum, uso do PC, fogo, chuva, aurora e outros
 - As cores da capa do álbum que está tocando em qualquer efeito com paleta
+- Um efeito com som e outro para quando nada toca, com troca automática
 - Reações quando você digita, e uma luz própria para cada tecla
 - Barra de volume e tempo de foco na fileira de números
 - Luzes diferentes para cada programa
+
+![Aba Sem som, com o efeito de quando nada toca](docs/sem-som.png)
 
 **Teclas**
 - Combinações: segure Caps Lock, por exemplo, e I J K L viram setas
@@ -58,6 +61,7 @@ As trocas de tecla começam desligadas. Fechar a janela deixa o programa perto d
 
 - **Emergência:** aperte Esc cinco vezes seguidas e todas as trocas de tecla desligam.
 - **A tecla FN não pode ser trocada**, porque o teclado não avisa o Windows quando ela é apertada.
+- **Efeito sem som:** em **Efeitos**, abra **Sem som** e escolha. O botão com o tempo de espera define o que conta como som: uma saída, só o aplicativo do Spotify ou qualquer programa. Se a troca nunca acontecer com "Uma saída", outro programa pode estar tocando nela; use "Só o Spotify".
 - **Jogos online:** macros e trocas de tecla podem ser proibidas. Confira as regras antes.
 - **Microfone:** o botão corta o microfone no Windows, para todos os programas. No modo "Segurar para falar", ele continua mudo depois de fechar o programa.
 - **Textos prontos** ficam salvos sem proteção em `teclas.txt` e `perfis.txt`. Não guarde senhas neles.
@@ -86,7 +90,7 @@ O resultado é `Teclume K500-B61.exe`, nesta pasta.
 - `saida`: envio das cores ao teclado, volume dos programas, microfone e início com o Windows
 - `mapeador`: troca de teclas, combinações (no código, "camadas"), macros e perfis (no código, "conjuntos")
 - `tela`: janela, controles e a cola na tela
-- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--perfis`, `--som`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
+- `conferir*.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--perfis`, `--som`, `--silencio`, `--idiomas`, `--cola`, `--foto`, `--testar`, `--ouvir`)
 
 Em `--foto`, as páginas vão de 0 a 8: a ordem do menu, com Perfis por último. `perfis3` põe três perfis de exemplo, `menor` usa o tamanho mínimo da janela, `pergunta` mostra a primeira abertura, e `en` ou `es` troca o idioma.
 

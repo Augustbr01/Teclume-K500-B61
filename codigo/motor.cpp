@@ -52,6 +52,7 @@ void Motor::laco() {
         Tons capa;
         Computador pc;
         OlhoNoMicrofone microfone;
+        VigiaDoSom vigia;
         std::vector<Efeitos> efeitos(N_MODOS);  // um por modo: teclas diferentes podem seguir modos diferentes
         std::vector<Luzes> porModo(N_MODOS);
         Reacoes reacoes;
@@ -65,7 +66,7 @@ void Motor::laco() {
         int modoAntes = -1, errosSeguidos = 0, envios = 0, erros = 0;
         double msEnvios = 0;
         int microfoneMudo = -1;
-        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, nivel = 0, nivelMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0, onda = -1;
+        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, nivel = 0, nivelMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0, onda = -1, silencioHa = 0;
         uint32_t realceCor = 0, ondaCor = 0;
         auto antes = Relogio::now(), ultimoEnvio = antes - std::chrono::hours(1);
 
@@ -110,16 +111,25 @@ void Motor::laco() {
                 }
             }
             const auto regra = std::find_if(aj.regras.begin(), aj.regras.end(), [&](const Regra& r) { return !_wcsicmp(r.programa.c_str(), programa.c_str()); });
-            const Visual v = regra != aj.regras.end() ? regra->visual : aj.visual;
             const bool ativo = aj.ligado && !oficial;
+
+            // Sem som há algum tempo, entra o outro efeito; o som voltou, volta na hora. Um programa com luz própria fica com a dele.
+            const bool vigiar = ativo && aj.silencio.ligado, livre = regra == aj.regras.end();
+            vigia.olhar(aj.silencio.onde, aj.saidaSom);
+            vigia.ligar(vigiar);
+            const bool temSom = vigiar && vigia.tem(), previa = vigiar && livre && GetTickCount64() < previaAte_;
+            silencioHa = !vigiar || temSom ? 0 : std::min(1000.f, silencioHa + dt);
+            const bool semSom = vigiar && livre && (previa ? previa_.load() : silencioHa >= aj.silencio.espera);
+            const Visual v = !livre ? regra->visual : semSom ? visualSemSom(aj) : aj.visual;
 
             // Só fica ligado o que o modo atual usa.
             std::array<bool, N_MODOS> usa{};
             usa[v.modo] = true;
             for (const PorTecla& t : aj.teclas) if (t.efeito >= DE_MODO) usa[t.efeito - DE_MODO] = true;
             ouvido.saida(aj.saidaSom);
-            ouvido.ligar(ativo && (usa[MUSICA] || usa[ALBUM]));
-            bool usaCapa = usa[ALBUM];
+            const int volta = semSom ? aj.visual.modo : v.modo;  // o de quando há som já fica pronto, para voltar sem atraso
+            ouvido.ligar(ativo && (usa[MUSICA] || usa[ALBUM] || volta == MUSICA || volta == ALBUM));
+            bool usaCapa = usa[ALBUM] || volta == ALBUM || (semSom && aj.visual.paleta == coresDoAlbum());
             for (int m = 0; m < N_MODOS; m++) usaCapa |= usa[m] && (m == v.modo ? v.paleta : aj.paletaDoModo[m]) == coresDoAlbum();
             album.ligar((ativo && usaCapa) || GetTickCount64() - capaVista_ < 1500);
             const bool remirar = remirar_.exchange(false);
@@ -140,7 +150,7 @@ void Motor::laco() {
             const Tons paleta = tonsDe(v, capa);
             const Som som = ouvido.agora();
 
-            if (v.modo != modoAntes) { antigas = luzes; mistura = 0; modoAntes = v.modo; }
+            if (const int este = v.modo + (semSom ? N_MODOS : 0); este != modoAntes) { antigas = luzes; mistura = 0; modoAntes = este; }
             for (int t : toques) if (t >= 0) { efeitos[CALOR].apertou(t); reacoes.apertou(t); }
             for (int m = 0; m < N_MODOS; m++) {
                 if (!usa[m]) continue;
@@ -227,6 +237,9 @@ void Motor::laco() {
                 retrato_.faixa = faixaAtual;
                 retrato_.ouvindo = ouvido.ouvindo();
                 retrato_.microfoneMudo = microfoneMudo;
+                retrato_.temSom = temSom; retrato_.semSom = semSom; retrato_.previa = previa;
+                retrato_.trocaEm = std::max(0.f, aj.silencio.espera - silencioHa);
+                retrato_.quemToca = temSom ? vigia.quem() : L"";
                 retrato_.foco = foco >= 0 && focoTotal > 0 ? std::min(1.f, foco / focoTotal) : -1;
                 retrato_.focoMinutos = std::max(0.f, (focoTotal - foco) / 60);
                 retrato_.regraAtiva = regra != aj.regras.end() ? regra->programa : L"";

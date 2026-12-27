@@ -36,6 +36,16 @@ struct PorTecla {
 constexpr uint32_t CORES_CAMADA[] = { 0xFFFFFF, 0x3DDC97, 0xFFA020, 0xFF5AA0 };  // das camadas de teclas
 Tons tonsDe(const Visual& v, const Tons& capa);  // as cores escolhidas para o efeito
 
+// O efeito de quando nada toca. As reações e o W A S D continuam os de sempre.
+enum { SOM_DA_SAIDA, SOM_DO_SPOTIFY, SOM_DO_PC };
+struct Silencio {
+    bool ligado = false;
+    int onde = SOM_DA_SAIDA;            // que som conta: o da saída que o modo Música ouve, só o do Spotify ou o de qualquer programa
+    int espera = 5;                     // segundos sem som até trocar
+    Visual visual{ RESPIRAR, 1 };
+    bool operator==(const Silencio&) const = default;
+};
+
 struct Regra { std::wstring programa; Visual visual; bool operator==(const Regra&) const = default; };
 
 constexpr int NAO_PERGUNTADO = 0, E_K500 = 1, OUTRO_TECLADO = 2;
@@ -45,6 +55,7 @@ struct Ajustes {
     int modelo = NAO_PERGUNTADO;        // o que a pessoa respondeu; só E_K500 libera o envio das cores
     int brilho = 100, fluidez = 30;
     Visual visual;
+    Silencio silencio;
     std::array<uint32_t, N_TECLAS> desenho{};
     std::array<PorTecla, N_TECLAS> teclas{};
     std::wstring saidaSom;              // de onde o modo Música escuta; vazio = padrão do Windows
@@ -60,6 +71,8 @@ struct Ajustes {
     int perfil = 0;                     // de qual perfil são as luzes daqui; 0 = arquivo de antes dos perfis
     bool operator==(const Ajustes&) const = default;
 };
+
+Visual visualSemSom(const Ajustes& a);  // o que acende enquanto nada toca
 
 Ajustes lerAjustes();
 void salvarAjustes(const Ajustes&);

@@ -28,6 +28,8 @@ std::wstring programaDe(DWORD pid) {
     const std::wstring s(c, n);
     return s.substr(s.find_last_of(L'\\') + 1);
 }
+// Papel de parede não conta como som: o do Wallpaper Engine aparece tocando o tempo todo, até com a música parada, e o silêncio nunca chegaria.
+bool papelDeParede(const std::wstring& p) { for (const wchar_t* n : { L"wallpaper", L"webwallpaper", L"edgewallpaper" }) if (!_wcsnicmp(p.c_str(), n, wcslen(n))) return true; return false; }
 // Peças do próprio som do Windows e do SteelSeries: mexer nelas mudaria o volume de tudo.
 bool deSistema(const std::wstring& p) { return p.empty() || !_wcsicmp(p.c_str(), L"audiodg.exe") || !_wcsnicmp(p.c_str(), L"SteelSeries", 11) || estePrograma(p); }
 
@@ -176,6 +178,63 @@ void Sons::laco() {
         { std::scoped_lock t(trava_); programas_ = std::move(p); microfones_ = std::move(m); }
         pronto_ = true;
         for (int i = 0; i < 10 && !sair_ && ativo_; i++) Sleep(50);
+    }
+    CoUninitialize();
+}
+
+void VigiaDoSom::ligar(bool sim) {
+    ativo_ = sim;
+    if (sim && !thread_.joinable()) thread_ = std::thread([this] { laco(); });
+}
+void VigiaDoSom::olhar(int onde, const std::wstring& saida) {
+    std::scoped_lock t(trava_);
+    if (onde == onde_ && saida == saida_) return;
+    onde_ = onde;
+    saida_ = saida;
+    trocou_ = true;
+}
+void VigiaDoSom::laco() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    struct Medidor { ComPtr<IAudioMeterInformation> nivel; ComPtr<ISimpleAudioVolume> volume; std::wstring programa; };
+    constexpr float MINIMO = .001f;  // -60 dB: abaixo disso ninguém ouve
+    constexpr ULONGLONG REFAZER = 2000;  // ms: programas abrem e fecham sons, e a saída padrão muda
+    {
+        std::vector<Medidor> lista;
+        ULONGLONG feita = 0;
+        while (!sair_) {
+            if (!ativo_) { lista.clear(); feita = 0; tem_ = false; Sleep(60); continue; }
+            if (trocou_.exchange(false) || !feita || GetTickCount64() - feita > REFAZER) {
+                int onde;
+                std::wstring saida;
+                { std::scoped_lock t(trava_); onde = onde_; saida = saida_; }
+                lista.clear();
+                // Por programa, e não por saída: assim o microfone que o SteelSeries repassa por uma saída não conta como som.
+                if (onde != SOM_DA_SAIDA) cadaSom([&](const std::wstring& p, ISimpleAudioVolume* v, bool) {
+                    if (onde == SOM_DO_SPOTIFY && _wcsicmp(p.c_str(), L"Spotify.exe")) return;
+                    if (papelDeParede(p)) return;
+                    ComPtr<IAudioMeterInformation> m;
+                    if (SUCCEEDED(v->QueryInterface(IID_PPV_ARGS(&m)))) lista.push_back({ m, v, p });
+                });
+                else if (const auto todos = aparelhos()) {
+                    ComPtr<IMMDevice> d;
+                    ComPtr<IAudioMeterInformation> m;
+                    if (SUCCEEDED(saida.empty() ? todos->GetDefaultAudioEndpoint(eRender, eConsole, &d) : todos->GetDevice(saida.c_str(), &d))
+                        && SUCCEEDED(d->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, &m))) lista.push_back({ m, nullptr, L"" });
+                }
+                feita = GetTickCount64();
+            }
+            float maior = 0;
+            std::wstring quem;
+            for (const Medidor& m : lista) {
+                float p = 0;
+                BOOL mudo = FALSE;
+                if (m.volume) m.volume->GetMute(&mudo);
+                if (!mudo && SUCCEEDED(m.nivel->GetPeakValue(&p)) && p > maior) { maior = p; quem = m.programa; }
+            }
+            tem_ = maior > MINIMO;
+            { std::scoped_lock t(trava_); quem_ = quem; }
+            Sleep(80);
+        }
     }
     CoUninitialize();
 }

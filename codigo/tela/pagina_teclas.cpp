@@ -145,6 +145,20 @@ int Paginas::combinacaoLivre() const {
 }
 
 // Acima do desenho: quando valem as teclas que estão à vista.
+bool Paginas::aba(float& x, float y, uint32_t id, const std::wstring& t, uint32_t cor, bool esta, wchar_t icone) {
+    const float w = p_.largura(t, 13.5f, 600) + 44;
+    const Caixa b{ x, y + 1, w, 38 };
+    const bool foi = ui_.clique(id, b);
+    p_.caixa(b, esta ? 0x2A2E3A : PAINEL, 10);
+    p_.caixa(b, 0xFFFFFF, 10, .05f * ui_.anima(id, ui_.sobre(id, b) ? 1.f : 0.f));
+    if (esta) p_.borda(b, cor, 10, 1.5f);
+    if (icone) p_.icone(icone, { x + 11, y + 1, 16, 38 }, 12, cor);
+    else p_.circulo(x + 19, y + 20, 4, cor);
+    p_.texto(t, { x + 33, y + 1, w - 38, 38 }, 13.5f, esta ? TEXTO : 0xBFC4D0, 600);
+    x += w + 8;
+    return foi;
+}
+
 void Paginas::combinacoes(Caixa c) {
     const Perfil& p = mapa_.perfis[perfil_];
     if (escolhendo_ || colocando_) {
@@ -158,25 +172,12 @@ void Paginas::combinacoes(Caixa c) {
     }
     p_.texto(L"Quando:", { c.x + 2, c.y, 62, c.h }, 13, FRACO);
     float x = c.x + 64;
-    const auto aba = [&](uint32_t id, const std::wstring& t, uint32_t cor, bool esta, wchar_t icone) {
-        const float w = p_.largura(t, 13.5f, 600) + 44;
-        const Caixa b{ x, c.y + 1, w, 38 };
-        const bool foi = ui_.clique(id, b);
-        p_.caixa(b, esta ? 0x2A2E3A : PAINEL, 10);
-        p_.caixa(b, 0xFFFFFF, 10, .05f * ui_.anima(id, ui_.sobre(id, b) ? 1.f : 0.f));
-        if (esta) p_.borda(b, cor, 10, 1.5f);
-        if (icone) p_.icone(icone, { x + 11, c.y + 1, 16, 38 }, 12, cor);
-        else p_.circulo(x + 19, c.y + 20, 4, cor);
-        p_.texto(t, { x + 33, c.y + 1, w - 38, 38 }, 13.5f, esta ? TEXTO : 0xBFC4D0, 600);
-        x += w + 8;
-        return foi;
-    };
     for (int i = 0; i < N_CAMADAS; i++) {
         const bool semTecla = i && chamadas(p, i).empty();
         if (semTecla && std::none_of(p.camadas[i].begin(), p.camadas[i].end(), configurada)) { if (i == camadaVista_) camadaVista_ = 0; continue; }
-        if (aba(nome(L"combinacao", i), nomeCombinacao(p, i), semTecla ? 0xFFB13D : i ? CORES_CAMADA[i] : DESTAQUE, i == camadaVista_, 0)) { camadaVista_ = i; teclaVista_ = -1; funcao_ = -1; }
+        if (aba(x, c.y, nome(L"combinacao", i), nomeCombinacao(p, i), semTecla ? 0xFFB13D : i ? CORES_CAMADA[i] : DESTAQUE, i == camadaVista_, 0)) { camadaVista_ = i; teclaVista_ = -1; funcao_ = -1; }
     }
-    if (const int livre = combinacaoLivre()) if (aba(nome(L"novaCombinacao"), L"Nova combinação", DESTAQUE, false, 0xE710)) { escolhendo_ = livre; aviso_.clear(); }
+    if (const int livre = combinacaoLivre()) if (aba(x, c.y, nome(L"novaCombinacao"), L"Nova combinação", DESTAQUE, false, 0xE710)) { escolhendo_ = livre; aviso_.clear(); }
 }
 
 // O teclado mostrando o que cada tecla faz. Quem chama a combinação aparece cheio, com "segure".

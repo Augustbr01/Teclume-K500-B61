@@ -13,6 +13,12 @@ Tons tonsDe(const Visual& v, const Tons& capa) {
     return t;
 }
 
+Visual visualSemSom(const Ajustes& a) {
+    Visual v = a.silencio.visual;
+    v.reacao = a.visual.reacao; v.corReacao = a.visual.corReacao; v.wasd = a.visual.wasd;
+    return v;
+}
+
 std::wstring arquivoAoLado(const wchar_t* nome) {
     if (!pastaDeTeste.empty()) return pastaDeTeste + L"\\" + nome;
     wchar_t p[MAX_PATH];
@@ -66,7 +72,7 @@ Visual lerVisual(const std::wstring& s) {
 }
 
 void passarLuzes(const Ajustes& de, Ajustes& para) {
-    para.ligado = de.ligado; para.brilho = de.brilho; para.visual = de.visual; para.desenho = de.desenho; para.teclas = de.teclas;
+    para.ligado = de.ligado; para.brilho = de.brilho; para.visual = de.visual; para.silencio = de.silencio; para.desenho = de.desenho; para.teclas = de.teclas;
     para.regras = de.regras; para.paletaDoModo = de.paletaDoModo; para.caps = de.caps; para.barraVolume = de.barraVolume;
 }
 
@@ -75,7 +81,8 @@ std::vector<std::pair<std::wstring, std::wstring>> escreverLuzes(const Ajustes& 
     std::vector<int> teclas;
     for (PorTecla p : a.teclas) campos(p, [&](int& x, int, int) { teclas.push_back(x); });
     return { { L"ligado", std::to_wstring(a.ligado) }, { L"brilho", std::to_wstring(a.brilho) }, { L"visual", escrever(a.visual) }, { L"caps", std::to_wstring(a.caps) },
-             { L"volume", std::to_wstring(a.barraVolume) }, { L"desenho", juntar(a.desenho) }, { L"paletas", juntar(a.paletaDoModo) }, { L"teclas", juntar(teclas) } };
+             { L"volume", std::to_wstring(a.barraVolume) }, { L"desenho", juntar(a.desenho) }, { L"paletas", juntar(a.paletaDoModo) }, { L"teclas", juntar(teclas) },
+             { L"silencio", juntar(std::array{ static_cast<int>(a.silencio.ligado), a.silencio.onde, a.silencio.espera }) }, { L"visualSilencio", escrever(a.silencio.visual) } };
 }
 
 void lerLuzes(const std::function<std::wstring(const std::wstring&)>& valor, Ajustes& a) {
@@ -95,6 +102,10 @@ void lerLuzes(const std::function<std::wstring(const std::wstring&)>& valor, Aju
     size_t k = 0;
     a.teclas = fabrica.teclas;
     if (t.size() == N_TECLAS * 5) for (PorTecla& p : a.teclas) campos(p, [&](int& x, int de, int ate) { x = std::clamp(t[k++], de, ate); });
+    const auto s = numeros(valor(L"silencio"));
+    a.silencio = fabrica.silencio;
+    if (s.size() == 3) { a.silencio.ligado = s[0] != 0; a.silencio.onde = std::clamp<int>(s[1], SOM_DA_SAIDA, SOM_DO_PC); a.silencio.espera = std::clamp(s[2], 1, 600); }
+    if (const std::wstring t2 = valor(L"visualSilencio"); !t2.empty()) a.silencio.visual = lerVisual(t2);
 }
 
 std::wstring escreverRegra(const Regra& r) { return r.programa + L"|" + escrever(r.visual); }

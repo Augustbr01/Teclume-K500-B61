@@ -59,6 +59,11 @@ int conferirIdiomas(const wchar_t* relatorio, int tamanho) {
     const auto mais = [&](const std::string& n, std::function<void(Paginas&, Ajustes&)> f) { cenas.push_back({ n, std::move(f) }); };
     for (int m = 0; m < N_MODOS; m++) mais("efeitos " + std::to_string(m), [m](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; escolherModo(a, m); });
     for (int i = 0; i < static_cast<int>(paletas().size()); i++) mais("cores " + std::to_string(i), [i](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; a.visual.modo = ONDA; a.visual.paleta = i; a.visual.velocidade = std::min(100, i * 12); });
+    for (int m = 0; m < N_MODOS; m++) mais("sem som " + std::to_string(m), [m](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; p.semSom_ = true; escolherModo(a, m, true); a.silencio.espera = m % 2 ? 5 : 60; });
+    mais("sem som, desligado", [](Paginas& p, Ajustes&) { p.pagina = Paginas::EFEITOS; p.semSom_ = true; });
+    mais("sem som, desligado, nome comprido", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; p.semSom_ = true; a.silencio.visual.modo = VARREDURA; a.ligado = false; });
+    mais("com som, ligado", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; escolherModo(a, RESPIRAR, true); });
+    for (int o = 0; o < 3; o++) mais("janelinha 9/" + std::to_string(o), [o](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; p.semSom_ = true; escolherModo(a, RESPIRAR, true); a.silencio.onde = o; a.silencio.espera = 15; p.janelinha_ = 9; });
     mais("luzes desligadas", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; a.ligado = false; });
     for (int r : { 0, 1 }) mais("reacoes " + std::to_string(r), [r](Paginas& p, Ajustes& a) { p.pagina = Paginas::REACOES; a.visual.reacao = r; });
     for (int n : { 0, 1, 5 }) mais("cada tecla " + std::to_string(n), [n](Paginas& p, Ajustes& a) { p.pagina = Paginas::POR_TECLA; for (int i = 0; i < n; i++) p.escolhidas_[i + 16] = true; for (int i = 0; i < std::max(1, n); i++) a.teclas[i].efeito = FIXA; });
@@ -205,6 +210,9 @@ int conferirIdiomas(const wchar_t* relatorio, int tamanho) {
         p.texto(trf(L"Faltam {} min", L"25"), { 0, 0, 340, 20 }, 13, 0);
         p.texto(L"Abra um programa e toque algo nele: ele aparece aqui.", { 0, 0, 460, 22 }, 13, 0);
         p.texto(L"em uso", { 0, 0, 90, 30 }, 12.5f, 0);
+        for (const wchar_t* t : { L"Mostrando este", L"Agora: com som", L"Agora: sem som" }) p.texto(t, { 0, 0, 150, 40 }, 13, 0);
+        p.texto(trf(L"Troca em {} s", L"60"), { 0, 0, 150, 40 }, 13, 0);
+        p.texto(trf(L"Tocando agora: {}", L"Spotify"), { 0, 0, 400, 20 }, 13, 0);
         rt->EndDraw();
         Pincel::olho = nullptr;
         for (const auto& t : v) if (cortado(t)) cortes[i].insert("“" + estreito(t.mostrou) + "” fora das paginas");
