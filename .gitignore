@@ -1,0 +1,8 @@
+# Ajustes pessoais: luzes, programas, textos e macros de quem usa
+luzes.ini
+teclas.txt
+*.novo
+# O que sai da compilação
+*.exe
+*.obj
+*.res

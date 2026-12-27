@@ -1,0 +1,244 @@
+// Luzes do teclado: janela, ícone perto do relógio, atalhos e modos de conferência.
+#include "conferir.h"
+#include "entrada/digitacao.h"
+#include "tela/paginas.h"
+#include <dwmapi.h>
+#include <shellapi.h>
+#include <windowsx.h>
+#include <wtsapi32.h>
+#include <chrono>
+
+namespace {
+constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3;
+constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
+enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, BRILHO_ = 100, MODO_ = 300 };
+enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA };
+constexpr const wchar_t* CLASSE = L"LuzesDoTeclado";
+
+std::unique_ptr<Motor> motor;
+std::unique_ptr<Paginas> paginas;
+Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> alvo;
+Entrada entrada;
+NOTIFYICONDATAW icone{};
+UINT barraRecriada = 0;
+int estadoMostrado = -1;
+bool escutando = false;
+std::array<bool, N_TECLAS> embaixo{};
+std::chrono::steady_clock::time_point ultimoQuadro;
+ULONGLONG ultimoMouse = 0;
+
+float escala(HWND j) { return GetDpiForWindow(j) / 96.f; }
+
+void mostrarEstado(HWND j, bool novo = false) {
+    const Estado e = motor->retrato().estado;
+    if (!novo && static_cast<int>(e) == estadoMostrado) return;
+    estadoMostrado = static_cast<int>(e);
+    icone.cbSize = sizeof icone; icone.hWnd = j; icone.uID = 1;
+    icone.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; icone.uCallbackMessage = AVISO_ICONE;
+    icone.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(e == Estado::Funcionando ? 1 : 2), IMAGE_ICON,
+                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+    wcscpy_s(icone.szTip, e == Estado::Funcionando ? L"Luzes do teclado"
+        : e == Estado::SemTeclado ? L"Luzes do teclado: teclado não encontrado"
+        : e == Estado::ProgramaOficialAberto ? L"Luzes do teclado: em pausa, feche o programa oficial"
+        : L"Luzes do teclado: desligado");
+    if (novo || !Shell_NotifyIconW(NIM_MODIFY, &icone)) Shell_NotifyIconW(NIM_ADD, &icone);
+}
+
+void mostrarJanela(HWND j) {
+    ShowWindow(j, IsIconic(j) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(j);
+    SetTimer(j, QUADRO, 15, nullptr);
+}
+
+template <class F> void trocar(F f) {
+    Ajustes a = motor->ajustes();
+    f(a);
+    motor->mudar(a);
+    salvarAjustes(a);
+}
+
+void abrirMenu(HWND j) {
+    const Ajustes a = motor->ajustes();
+    const auto marca = [](bool m) -> UINT { return MF_STRING | (m ? MF_CHECKED : MF_UNCHECKED); };
+    HMENU menu = CreatePopupMenu(), brilho = CreatePopupMenu(), modo = CreatePopupMenu();
+    for (int b : { 100, 75, 50, 25, 10 }) AppendMenuW(brilho, marca(a.brilho == b), BRILHO_ + b, (std::to_wstring(b) + L"%").c_str());
+    for (int m = 0; m < N_MODOS; m++) AppendMenuW(modo, marca(a.visual.modo == m), MODO_ + m, MODOS[m].nome);
+    AppendMenuW(menu, MF_STRING, ABRIR, L"Abrir a janela");
+    SetMenuDefaultItem(menu, ABRIR, FALSE);
+    AppendMenuW(menu, marca(a.ligado), LIGAR, L"Luzes ligadas");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Modo");
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), L"Brilho");
+    AppendMenuW(menu, MF_STRING, SURPRESA, L"Me surpreenda");
+    AppendMenuW(menu, MF_STRING, FOCO, motor->retrato().foco < 0 ? L"Foco de 25 minutos" : L"Parar o foco");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, SAIR, L"Sair");
+    POINT p;
+    GetCursorPos(&p);
+    SetForegroundWindow(j);  // sem isto, o menu não fecha ao clicar fora
+    const UINT i = static_cast<UINT>(TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, j, nullptr));
+    DestroyMenu(menu);
+    if (i == ABRIR) mostrarJanela(j);
+    else if (i == SAIR) DestroyWindow(j);
+    else if (i == LIGAR) trocar([](Ajustes& x) { x.ligado = !x.ligado; });
+    else if (i == SURPRESA) trocar(surpreender);
+    else if (i == FOCO) motor->foco(motor->retrato().foco < 0 ? 25 : 0);
+    else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_)); });
+    else if (i > BRILHO_) trocar([&](Ajustes& x) { x.brilho = static_cast<int>(i - BRILHO_); });
+}
+
+void pintar(HWND j) {
+    PAINTSTRUCT ps;
+    BeginPaint(j, &ps);
+    if (!alvo) {
+        RECT r;
+        GetClientRect(j, &r);
+        auto p = D2D1::RenderTargetProperties();
+        p.dpiX = p.dpiY = 96 * escala(j);
+        paginas->fabrica()->CreateHwndRenderTarget(p, D2D1::HwndRenderTargetProperties(j, D2D1::SizeU(r.right, r.bottom)), &alvo);
+    }
+    if (alvo) {
+        const auto agora = std::chrono::steady_clock::now();
+        const float dt = std::min(.1f, std::chrono::duration<float>(agora - ultimoQuadro).count());
+        ultimoQuadro = agora;
+        const D2D1_SIZE_F t = alvo->GetSize();
+        alvo->BeginDraw();
+        paginas->desenhar(alvo.Get(), t.width, t.height, entrada, dt);
+        entrada.apertou = entrada.soltou = entrada.direito = false;
+        if (alvo->EndDraw() == D2DERR_RECREATE_TARGET) { paginas->soltar(); alvo.Reset(); }
+    }
+    EndPaint(j, &ps);
+}
+
+LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
+    if (barraRecriada && m == barraRecriada) { mostrarEstado(j, true); return 0; }
+    const auto mouse = [&] { entrada.x = GET_X_LPARAM(l) / escala(j); entrada.y = GET_Y_LPARAM(l) / escala(j); };
+    switch (m) {
+    case AVISO_ICONE:
+        if (l == WM_LBUTTONUP) mostrarJanela(j);
+        else if (l == WM_RBUTTONUP) abrirMenu(j);
+        return 0;
+    case MOSTRAR: mostrarJanela(j); return 0;
+    case ENCERRAR: DestroyWindow(j); return 0;
+    case WM_TIMER:
+        if (w == QUADRO) {  // sem o mouse por perto, metade dos quadros basta
+            static bool vez = false;
+            vez = !vez;
+            if (!IsIconic(j) && (vez || GetTickCount64() - ultimoMouse < 1500)) InvalidateRect(j, nullptr, FALSE);
+            return 0;
+        }
+        mostrarEstado(j);
+        motor->caps(GetKeyState(VK_CAPITAL) & 1);
+        if (const bool precisa = precisaDasTeclas(motor->ajustes()); precisa != escutando && escutarTeclas(j, precisa)) { escutando = precisa; embaixo = {}; }
+        return 0;
+    case WM_INPUT:
+        if (const Toque t = lerToque(l); t.tecla >= 0) {  // segurar a tecla conta uma vez só
+            if (t.desceu && !embaixo[t.tecla]) motor->apertou(t.tecla);
+            embaixo[t.tecla] = t.desceu;
+        }
+        break;
+    case WM_HOTKEY:
+        if (w == A_LIGAR) trocar([](Ajustes& a) { a.ligado = !a.ligado; });
+        else if (w == A_MODO) trocar([](Ajustes& a) { escolherModo(a, (a.visual.modo + 1) % N_MODOS); });
+        else if (w == A_PALETA) trocar([](Ajustes& a) { a.paletaDoModo[a.visual.modo] = a.visual.paleta = (a.visual.paleta + 1) % static_cast<int>(paletas().size()); });
+        else trocar(surpreender);
+        return 0;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_LOCK) motor->bloqueado(true);
+        else if (w == WTS_SESSION_UNLOCK) motor->bloqueado(false);
+        return 0;
+    case WM_MOUSEMOVE: {
+        mouse();
+        ultimoMouse = GetTickCount64();
+        TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, j, 0 };
+        TrackMouseEvent(&t);
+        return 0;
+    }
+    case WM_MOUSELEAVE: if (!entrada.baixo) entrada.x = entrada.y = -1; return 0;
+    case WM_LBUTTONDOWN: mouse(); entrada.baixo = entrada.apertou = true; SetCapture(j); return 0;
+    case WM_LBUTTONUP: mouse(); entrada.baixo = false; entrada.soltou = true; ReleaseCapture(); return 0;
+    case WM_CAPTURECHANGED: entrada.baixo = false; return 0;
+    case WM_RBUTTONDOWN: mouse(); entrada.direito = true; return 0;
+    case WM_SETCURSOR:
+        if (LOWORD(l) != HTCLIENT) break;
+        SetCursor(LoadCursorW(nullptr, paginas->mao() ? IDC_HAND : IDC_ARROW));
+        return TRUE;
+    case WM_PAINT: pintar(j); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_SIZE: if (alvo && w != SIZE_MINIMIZED) alvo->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); return 0;
+    case WM_DPICHANGED: {
+        const RECT* r = reinterpret_cast<RECT*>(l);
+        if (alvo) alvo->SetDpi(LOWORD(w), LOWORD(w));
+        SetWindowPos(j, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return 0;
+    }
+    case WM_GETMINMAXINFO:
+        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { static_cast<LONG>(1080 * escala(j)), static_cast<LONG>(780 * escala(j)) };
+        return 0;
+    case WM_CLOSE:  // o X só esconde; as luzes continuam
+        paginas->guardarJa();
+        KillTimer(j, QUADRO);
+        ShowWindow(j, SW_HIDE);
+        paginas->soltar();
+        alvo.Reset();
+        return 0;
+    case WM_ENDSESSION: if (w) paginas->guardarJa(); return 0;
+    case WM_DESTROY:
+        paginas->guardarJa();
+        Shell_NotifyIconW(NIM_DELETE, &icone);
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(j, m, w, l);
+}
+}
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--conferir")) return conferir(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
+    if (__argc > 4 && !wcscmp(__wargv[1], L"--testar")) return testar(__wargv[2], _wtoi(__wargv[3]), std::vector<std::wstring>(__wargv + 4, __wargv + __argc));
+    if (__argc > 4 && !wcscmp(__wargv[1], L"--foto")) return fotografar(__wargv[2], _wtoi(__wargv[3]), _wtoi(__wargv[4]), std::vector<std::wstring>(__wargv + 5, __wargv + __argc));
+    if (__argc > 1 && !wcscmp(__wargv[1], L"--sair")) {
+        if (HWND outra = FindWindowW(CLASSE, nullptr)) PostMessageW(outra, ENCERRAR, 0, 0);
+        return 0;
+    }
+    const bool escondido = __argc > 1 && !wcscmp(__wargv[1], L"--bandeja");
+
+    CreateMutexW(nullptr, TRUE, L"Local\\LuzesDoTecladoK500");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {  // já está aberto: só mostra a janela dele
+        if (HWND outra = FindWindowW(CLASSE, nullptr)) { AllowSetForegroundWindow(ASFW_ANY); PostMessageW(outra, MOSTRAR, 0, 0); }
+        return 0;
+    }
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    motor = std::make_unique<Motor>(lerAjustes(), true);
+    paginas = std::make_unique<Paginas>(*motor, true);
+    if (!paginas->iniciar()) return 1;
+    motor->comecar();
+
+    WNDCLASSW c{};
+    c.lpfnWndProc = mensagens; c.hInstance = inst; c.lpszClassName = CLASSE; c.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    RegisterClassW(&c);
+    barraRecriada = RegisterWindowMessageW(L"TaskbarCreated");
+    HWND j = CreateWindowExW(0, CLASSE, L"Luzes do teclado", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1160, 820, nullptr, nullptr, inst, nullptr);
+    if (!j) return 1;
+    RECT area;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    const int L = std::min<int>(area.right - area.left, static_cast<int>(1180 * escala(j))), A = std::min<int>(area.bottom - area.top, static_cast<int>(840 * escala(j)));
+    SetWindowPos(j, nullptr, area.left + (area.right - area.left - L) / 2, area.top + (area.bottom - area.top - A) / 2, L, A, SWP_NOZORDER | SWP_NOACTIVATE);
+    const BOOL escuro = TRUE;
+    const COLORREF barra = RGB(0x11, 0x13, 0x18);
+    DwmSetWindowAttribute(j, DWMWA_USE_IMMERSIVE_DARK_MODE, &escuro, sizeof escuro);
+    DwmSetWindowAttribute(j, DWMWA_CAPTION_COLOR, &barra, sizeof barra);
+
+    mostrarEstado(j, true);
+    SetTimer(j, RELOGIO, 120, nullptr);
+    WTSRegisterSessionNotification(j, NOTIFY_FOR_THIS_SESSION);
+    int n = A_LIGAR;
+    for (UINT t : { 'L', 'M', 'P', 'S' }) RegisterHotKey(j, n++, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, t);
+    if (!escondido) mostrarJanela(j);
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    paginas.reset();
+    motor.reset();
+    return 0;
+}
