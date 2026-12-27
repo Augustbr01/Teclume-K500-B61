@@ -61,7 +61,8 @@ void guardarMapa(const Mapeamento& m);
 // Quem chama uma camada fica fora dela. De dentro dela mesma, nada a chamaria: passa para a Normal.
 struct Chamada { int camada, tecla, gesto; bool trava; };
 std::vector<Chamada> chamadas(const Perfil& p, int camada);
-void escolherChamada(Perfil& p, int camada, int tecla);
+void escolherChamada(Perfil& p, int camada, int tecla, bool trava = false);
+void apagarCombinacao(Perfil& p, int camada);
 void consertarChamadas(Perfil& p);
 std::wstring paraAbrir(std::wstring texto);  // "google.com" vira endereço de site; caminhos ficam como estão
 

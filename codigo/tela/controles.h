@@ -16,6 +16,7 @@ class Controles {
 public:
     explicit Controles(Pincel& p) : p_(p) {}
     void comecar(const Entrada& e, float dt) { if (!e_.baixo) ativo_ = 0; e_ = e; dt_ = dt; tempo_ += dt; mao_ = false; }
+    void trocar(const Entrada& e) { e_ = e; mao_ = false; }  // para o que fica por cima de tudo
     const Entrada& mouse() const { return e_; }
     bool mao() const { return mao_; }
 

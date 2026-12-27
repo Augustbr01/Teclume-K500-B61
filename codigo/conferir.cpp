@@ -187,8 +187,11 @@ int testar(const wchar_t* relatorio, int enviar, const std::vector<std::wstring>
 int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::wstring>& cliques) {
     using Microsoft::WRL::ComPtr;
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    constexpr UINT L = 1164, A = 801;
+    UINT L = 1184, A = 821;  // o tamanho de abertura; "menor" como primeiro clique usa o mínimo
+    const bool menor = !cliques.empty() && cliques[0] == L"menor";
+    if (menor) { L = 1084; A = 781; }
     Ajustes a;
+    a.regras = { { L"jogo.exe", a.visual } };
     for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
     escolherModo(a, std::clamp(modo, 0, N_MODOS - 1));
     Motor m(a, false);
@@ -204,10 +207,10 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     if (!wic || FAILED(wic->CreateBitmap(L, A, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnDemand, &mapa))) return 1;
     if (FAILED(p.fabrica()->CreateWicBitmapRenderTarget(mapa.Get(), D2D1::RenderTargetProperties(), &rt))) return 1;
     Entrada e;
-    const auto quadros = [&](int n) { for (int i = 0; i < n; i++) { rt->BeginDraw(); p.desenhar(rt.Get(), L, A, e, .033f); rt->EndDraw(); e.apertou = e.soltou = false; Sleep(15); } };
+    const auto quadros = [&](int n) { for (int i = 0; i < n; i++) { rt->BeginDraw(); p.desenhar(rt.Get(), static_cast<float>(L), static_cast<float>(A), e, .033f); rt->EndDraw(); e.apertou = e.soltou = false; Sleep(15); } };
     quadros(50);
     for (const std::wstring& c : cliques) {
-        swscanf_s(c.c_str(), L"%f,%f", &e.x, &e.y);
+        if (swscanf_s(c.c_str(), L"%f,%f", &e.x, &e.y) != 2) continue;
         e.baixo = e.apertou = true; quadros(2);
         e.baixo = false; e.soltou = true; quadros(&c == &cliques.back() ? 2 : 12);  // a última foto sai logo depois do clique
     }

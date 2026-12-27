@@ -1,18 +1,23 @@
-// O que aparece na janela: teclado ao vivo, modos, reação, desenho, programas e ajustes.
+// O que aparece na janela. O menu tem três grupos: luzes, teclas e geral.
 #pragma once
 #include "mapeador/gancho.h"
 #include "motor.h"
 #include "tela/controles.h"
+#include <functional>
 #include <memory>
+#include <optional>
 
 struct NomeModo { const wchar_t* nome; const wchar_t* explica; bool paleta, velocidade; };
 extern const std::array<NomeModo, N_MODOS> MODOS;
 void escolherModo(Ajustes& a, int modo);
 void surpreender(Ajustes& a);
+std::wstring nomeTecla(int k, bool longo = false);
+std::wstring nomePrograma(const std::wstring& arquivo);
+std::wstring nomeCombinacao(const Perfil& p, int camada);
 
 class Paginas {
 public:
-    enum { MODOS_, REACAO, POR_TECLA, TECLAS_MACROS, DESENHAR, PROGRAMAS, AJUSTES, N_PAGINAS };
+    enum { EFEITOS, REACOES, POR_TECLA, MUDAR, PRONTOS, MACROS, PROGRAMAS, AJUSTES, N_PAGINAS };
     Paginas(Motor& m, Gancho& g, bool guardar) : ui_(p_), motor_(m), gancho_(g), guardar_(guardar) {}
     bool iniciar();
     void desenhar(ID2D1RenderTarget* rt, float largura, float altura, const Entrada& e, float dt);
@@ -25,28 +30,39 @@ public:
     bool pediuArquivo() { return std::exchange(procurar_, false); }
     void pararGravacao();
     void arquivo(const std::wstring& caminho);
-    int pagina = MODOS_;
+    int pagina = EFEITOS;
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
+    enum { SOM = 1, ONDE };  // janelinhas
     void lateral(float altura);
+    void cabecalho(Caixa c);
+    void abrirJanelinha(float largura, float altura);
+    std::array<Caixa, N_TECLAS> lugares(Caixa c, float& escala) const;
+    bool pintando() const { return pagina == EFEITOS && a_.visual.modo == DESENHO; }
     void teclado(Caixa c, const Luzes& l);
-    void modos(Caixa c);
+    void efeitos(Caixa c);
     void cartao(Caixa c, int modo);
     void escolhas(Caixa c);
-    void reacao(Caixa c);
+    void pintar(const std::function<uint32_t(size_t)>& cor);
+    void reacoes(Caixa c);
     void porTecla(Caixa c);
-    std::array<Caixa, N_TECLAS> lugares(Caixa c, float& escala) const;
-    void teclasMacros(Caixa c);
-    void tecladoMapa(Caixa c);
-    void quemChama(Caixa c);
+    void combinacoes(Caixa c);
+    int combinacaoLivre() const;
+    bool temTrocas() const;
+    void tecladoMapa(Caixa c, const Perfil& p, int camada);
+    void mudarTeclas(Caixa c);
+    void ajustarCombinacao(Caixa c);
+    void escolherFuncao(Caixa c, Acao& a);
+    void opcoesDaFuncao(Caixa c, int funcao);
+    bool cartaoFuncao(uint32_t id, Caixa c, wchar_t icone, const std::wstring& titulo, const std::wstring& exemplo);
+    std::wstring porExtenso(const Acao& a) const;
     void alterado(const Mapeamento& antes, bool guardaDesfazer);
-    void editarTecla(Caixa c);
-    void parametros(Caixa c, Acao& a);
+    void desfazer();
     void verProntas(Caixa c);
     void verMacros(Caixa c);
-    void verPerfis(Caixa c);
-    void desenho(Caixa c);
+    std::wstring ondeToca(int macro) const;
+    void ondeVale(Caixa c);
     void somDeOnde(Caixa c);
     void programas(Caixa c);
     void ajustes(Caixa c);
@@ -60,7 +76,12 @@ private:
     Gancho& gancho_;
     Mapeamento mapa_;
     std::vector<Mapeamento> desfazer_;
-    int vista_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0, escolhendo_ = 0;
+    int janelinha_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0;
+    int funcao_ = -1, escolhendo_ = 0, colocando_ = 0, modelo_ = 0, desce_ = 0;
+    Acao rascunho_;
+    std::wstring aviso_;
+    bool desfez_ = false;
+    std::optional<std::array<uint32_t, N_TECLAS>> desenhoAntes_;
     float rolagem_ = 0, semMudarMapa_ = -1;
     bool procurar_ = false;
     const bool guardar_;

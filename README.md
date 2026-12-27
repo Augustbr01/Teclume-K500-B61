@@ -1,6 +1,6 @@
 # Luzes do teclado
 
-Programa para Windows que controla as luzes do teclado Machenike K500-B61 ao vivo: copia a tela, acompanha a música, reage às teclas e mais. Também troca a função das teclas: camadas, combinações, textos, macros e perfis por programa.
+Programa para Windows que controla as luzes do teclado Machenike K500-B61 ao vivo: copia a tela, acompanha a música, reage às teclas e mais. Também troca a função das teclas: combinações (segurar uma tecla muda as outras), textos, macros e teclas próprias por programa.
 
 ## Compilar
 
@@ -17,9 +17,9 @@ O resultado é `Luzes do teclado.exe`, nesta pasta.
 - `nucleo`: cores, modos de luz e ajustes
 - `entrada`: tela, som, capa do álbum, teclas e uso do PC
 - `saida`: envio das cores ao teclado e início com o Windows
-- `tela`: janela e controles
-- `mapeador`: troca de teclas, camadas e macros
-- `conferir.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--foto`, `--testar`, `--ouvir`)
+- `tela`: janela e controles. O menu tem três grupos: Luzes (Efeitos, Reações e avisos, Luz de cada tecla), Teclas (Mudar teclas, Modelos prontos, Macros) e Geral (Por programa, Ajustes)
+- `mapeador`: troca de teclas, combinações (no código, "camadas") e macros
+- `conferir.cpp`: conferências sem abrir a janela (`--conferir`, `--teclas`, `--foto`, `--testar`, `--ouvir`). Em `--foto`, as páginas são numeradas na ordem do menu, de 0 a 7; `menor` antes dos cliques usa o tamanho mínimo da janela
 
 ## Segurança
 

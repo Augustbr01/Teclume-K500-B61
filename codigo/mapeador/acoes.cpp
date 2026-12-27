@@ -39,7 +39,7 @@ std::wstring nomeAlvo(int codigo) {
 
 std::wstring rotulo(const Acao& a, const Mapeamento& m) {
     constexpr const wchar_t* BOTOES[] = { L"Clique", L"Clique dir.", L"Clique meio", L"Voltar", L"Avançar", L"Rolar ↑", L"Rolar ↓" };
-    constexpr const wchar_t* LUZES_[] = { L"Luz", L"Modo +", L"Paleta +", L"Brilho +", L"Brilho −", L"Surpresa", L"Foco" };
+    constexpr const wchar_t* LUZES_[] = { L"Luz", L"Efeito +", L"Cores +", L"Brilho +", L"Brilho −", L"Surpresa", L"Foco" };
     switch (a.tipo) {
     case acao::NADA: return L"—";
     case acao::TECLA: {
@@ -156,9 +156,18 @@ std::vector<Chamada> chamadas(const Perfil& p, int camada) {
     }
     return v;
 }
-void escolherChamada(Perfil& p, int camada, int tecla) {
-    for (Gestos& g : p.camadas[0]) for (Acao& a : g) if (a.tipo == acao::CAMADA && a.codigo == camada) a = {};
-    p.camadas[0][tecla][acao::SEGURAR] = { acao::CAMADA, camada };  // o toque rápido continua com a função dele
+static void esquecerChamadas(Perfil& p, int camada) {
+    for (const Chamada& c : chamadas(p, camada)) p.camadas[c.camada][c.tecla][c.gesto] = {};
+}
+void escolherChamada(Perfil& p, int camada, int tecla, bool trava) {
+    esquecerChamadas(p, camada);
+    if (trava) p.camadas[0][tecla][acao::TOCAR] = { acao::TRAVA, camada };
+    else p.camadas[0][tecla][acao::SEGURAR] = { acao::CAMADA, camada };  // o toque rápido continua com a função dele
+    p.camadas[camada][tecla] = {};
+}
+void apagarCombinacao(Perfil& p, int camada) {
+    esquecerChamadas(p, camada);
+    p.camadas[camada] = {};
 }
 void consertarChamadas(Perfil& p) {
     for (int c = 1; c < N_CAMADAS; c++)
@@ -226,7 +235,7 @@ const std::vector<Pronta>& prontas() {
         { L"Música e volume", L"Caps com Z X C: anterior, tocar, próxima. V, B e N: volume menos, mais e mudo.", true,
           { { 1, 42, win(VK_MEDIA_PREV_TRACK) }, { 1, 43, win(VK_MEDIA_PLAY_PAUSE) }, { 1, 44, win(VK_MEDIA_NEXT_TRACK) },
             { 1, 45, win(VK_VOLUME_DOWN) }, { 1, 46, win(VK_VOLUME_UP) }, { 1, 47, win(VK_VOLUME_MUTE) } } },
-        { L"Luzes", L"Caps com M troca o modo, vírgula e ponto mudam o brilho e / surpreende.", true,
+        { L"Luzes", L"Caps com M troca o efeito, vírgula e ponto mudam o brilho e / surpreende.", true,
           { { 1, 48, luz(acao::PROXIMO_MODO) }, { 1, 49, luz(acao::MENOS_BRILHO) }, { 1, 50, luz(acao::MAIS_BRILHO) }, { 1, 51, luz(acao::SURPRESA) } } },
     };
     return p;

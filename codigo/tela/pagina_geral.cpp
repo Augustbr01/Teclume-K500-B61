@@ -1,0 +1,133 @@
+// As páginas gerais: por programa e ajustes.
+#include "tela/paginas.h"
+#include "saida/inicio.h"
+using namespace tema;
+
+std::wstring nomePrograma(const std::wstring& arquivo) {
+    std::wstring n = arquivo;
+    if (n.size() > 4 && !_wcsicmp(n.c_str() + n.size() - 4, L".exe")) n.resize(n.size() - 4);
+    if (!n.empty()) n[0] = static_cast<wchar_t>(towupper(n[0]));
+    return n;
+}
+
+// Uma linha por programa, com as luzes e as teclas dele lado a lado.
+void Paginas::programas(Caixa c) {
+    painel(c);
+    std::vector<std::wstring> nomes;
+    const auto por = [&](const std::wstring& n) { if (!n.empty() && std::none_of(nomes.begin(), nomes.end(), [&](const std::wstring& x) { return !_wcsicmp(x.c_str(), n.c_str()); })) nomes.push_back(n); };
+    for (const Regra& r : a_.regras) por(r.programa);
+    for (const Perfil& p : mapa_.perfis) por(p.programa);
+    for (const std::wstring& r : r_.recentes) por(r);
+
+    const float x = c.x + 20, xl = c.x + c.w * .25f, xt = c.x + c.w * .63f, wl = xt - xl - 24, wt = c.x + c.w - 20 - xt;
+    p_.texto(L"Programa", { x, c.y + 16, 200, 20 }, 13, FRACO, 600);
+    p_.texto(L"Luzes", { xl, c.y + 16, 200, 20 }, 13, FRACO, 600);
+    p_.texto(L"Teclas", { xt, c.y + 16, 200, 20 }, 13, FRACO, 600);
+    if (nomes.empty()) {
+        p_.texto(L"Abra um programa e volte aqui", { c.x, c.y + 130, c.w, 26 }, 18, TEXTO, 600, Lado::Meio);
+        p_.texto(L"Os que você usou há pouco aparecem nesta lista, sem precisar procurar.", { c.x, c.y + 160, c.w, 22 }, 13, FRACO, 400, Lado::Meio);
+        return;
+    }
+    const int cabem = std::max(1, static_cast<int>((c.h - 90) / 58)), total = static_cast<int>(nomes.size());
+    desce_ = std::clamp(desce_ - static_cast<int>(ui_.mouse().roda), 0, std::max(0, total - cabem));
+    for (int i = desce_; i < std::min(total, desce_ + cabem); i++) {
+        const std::wstring prog = nomes[i];
+        const float y = c.y + 46 + (i - desce_) * 58.f;
+        p_.caixa({ c.x + 12, y, c.w - 24, 1 }, BORDA);
+        p_.texto(nomePrograma(prog), { x, y + 1, xl - x - 12, 57 }, 14.5f, TEXTO, 600);
+
+        const auto regra = std::find_if(a_.regras.begin(), a_.regras.end(), [&](const Regra& r) { return !_wcsicmp(r.programa.c_str(), prog.c_str()); });
+        const bool tem = regra != a_.regras.end();
+        p_.texto(tem ? resumo(regra->visual) : L"As de sempre", { xl, y + 1, wl - (tem ? 186 : 180), 57 }, 13, tem ? TEXTO : FRACO);
+        if (tem) {
+            const bool tirar = ui_.botao(nome(L"tirarLuz", i), { xl + wl - 72, y + 12, 72, 34 }, L"Tirar");
+            if (ui_.botao(nome(L"trocarLuz", i), { xl + wl - 180, y + 12, 100, 34 }, L"Usar atuais")) regra->visual = a_.visual;
+            if (tirar) a_.regras.erase(regra);
+        } else if (a_.regras.size() < 7 && ui_.botao(nome(L"guardarLuz", i), { xl + wl - 172, y + 12, 172, 34 }, L"Guardar as de agora")) a_.regras.push_back({ prog, a_.visual });
+
+        const auto perfil = std::find_if(mapa_.perfis.begin() + 1, mapa_.perfis.end(), [&](const Perfil& p) { return !_wcsicmp(p.programa.c_str(), prog.c_str()); });
+        const bool existe = perfil != mapa_.perfis.end();
+        int modo = !existe ? 0 : perfil->pausado ? 2 : 1;
+        const bool editar = modo == 1;
+        if (ui_.opcoes(nome(L"teclasDe", i), { xt, y + 12, wt - 78, 34 }, { L"De sempre", L"Próprias", L"Desligadas" }, modo)) {
+            if (!modo) { mapa_.perfis.erase(perfil); perfil_ = 0; }
+            else if (existe) perfil->pausado = modo == 2;
+            else if (mapa_.perfis.size() < 8) { Perfil novo = mapa_.perfis[0]; novo.programa = prog; novo.pausado = modo == 2; mapa_.perfis.push_back(novo); }
+        } else if (editar && ui_.botao(nome(L"editarTeclas", i), { xt + wt - 68, y + 12, 68, 34 }, L"Editar", true)) {
+            perfil_ = static_cast<int>(perfil - mapa_.perfis.begin());
+            camadaVista_ = 0; teclaVista_ = funcao_ = -1;
+            pagina = MUDAR;
+        }
+    }
+    p_.texto(total > cabem ? L"Role para ver mais. Em jogos com anti-cheat, deixe as teclas em “Desligadas”." : L"Em jogos com anti-cheat, deixe as teclas em “Desligadas”.", { x, c.y + c.h - 36, c.w - 40, 22 }, 13, FRACO);
+}
+
+void Paginas::ajustes(Caixa c) {
+    if (!inicioLido_) { inicio_ = abreComWindows(); inicioLido_ = true; }
+    const float w = (c.w - 24) / 3, h = std::min(c.h - 232, 430.f), l = w - 36;
+    const Caixa um{ c.x, c.y, w, h }, dois{ c.x + w + 12, c.y, w, h }, baixo{ c.x, c.y + h + 12, c.w, 220 };
+    const Caixa som{ c.x + 2 * w + 24, c.y, w, h };
+    painel(um); painel(dois); painel(som); painel(baixo);
+    somDeOnde(som);
+    float x = um.x + 18, y = um.y + 14;
+    p_.texto(L"Descanso das luzes", { x, y, l, 22 }, 17, TEXTO, 700);
+    p_.texto(L"Apagar com o PC parado por", { x, y + 32, l, 20 }, 13, FRACO);
+    constexpr int TEMPOS[] = { 0, 5, 10, 30 };
+    int t = static_cast<int>(std::find(std::begin(TEMPOS), std::end(TEMPOS), a_.dormir) - std::begin(TEMPOS));
+    if (t > 3) t = -1;
+    if (ui_.opcoes(nome(L"dormir"), { x, y + 56, l, 36 }, { L"Nunca", L"5", L"10", L"30 min" }, t)) a_.dormir = TEMPOS[t];
+    ui_.chave(nome(L"bloqueado"), { x, y + 108, l, 44 }, L"Apagar ao bloquear o PC", L"Volta quando você entrar", a_.apagarBloqueado);
+    ui_.chave(nome(L"noite"), { x, y + 164, l, 44 }, L"Luz mais fraca à noite", L"Das 23h às 7h", a_.noite);
+    if (a_.noite) ui_.barra(nome(L"brilhoNoite"), { x, y + 218, l, 44 }, L"Brilho à noite", a_.brilhoNoite, 0, 100, std::to_wstring(a_.brilhoNoite) + L"%");
+
+    x = dois.x + 18;
+    p_.texto(L"Programa", { x, y, l, 22 }, 17, TEXTO, 700);
+    if (ui_.chave(nome(L"inicio"), { x, y + 36, l, 44 }, L"Abrir com o Windows", L"Começa perto do relógio", inicio_) && guardar_) { abrirComWindows(inicio_); inicio_ = abreComWindows(); }
+    p_.texto(L"Movimento das luzes", { x, y + 96, l, 20 }, 13, FRACO);
+    int f = a_.fluidez >= 60;
+    if (ui_.opcoes(nome(L"fluidez"), { x, y + 120, l, 36 }, { L"Normal", L"Mais liso" }, f)) a_.fluidez = f ? 60 : 30;
+    ui_.barra(nome(L"prazoGeral"), { x, y + 176, l, 42 }, L"Conta como segurar após", mapa_.prazo, 100, 500, std::to_wstring(mapa_.prazo) + L" ms");
+    ui_.chave(nome(L"acender"), { x, y + 232, l, 44 }, L"Acender combinações", L"Só as teclas que mudam", mapa_.acender);
+
+    x = baixo.x + 18; y = baixo.y + 14;
+    p_.texto(L"Atalhos", { x, y, 300, 22 }, 17, TEXTO, 700);
+    constexpr std::pair<const wchar_t*, const wchar_t*> ATALHOS[] = {
+        { L"L", L"Liga e desliga as luzes" }, { L"M", L"Próximo efeito" }, { L"P", L"Próximas cores" }, { L"S", L"Me surpreenda" }, { L"K", L"Liga e desliga as trocas de tecla" } };
+    for (int i = 0; i < 5; i++) {
+        const float ly = y + 34 + i * 27.f;
+        p_.caixa({ x, ly, 158, 22 }, RELEVO, 6);
+        p_.texto(std::wstring(L"Ctrl + Alt + Shift + ") + ATALHOS[i].first, { x, ly, 158, 22 }, 12, 0xBFC4D0, 600, Lado::Meio);
+        p_.texto(ATALHOS[i].second, { x + 172, ly, 280, 22 }, 13, TEXTO);
+    }
+    x = baixo.x + baixo.w * .56f;
+    const float wp = baixo.x + baixo.w - 20 - x;
+    p_.texto(L"Emergência", { x, y, wp, 22 }, 17, TEXTO, 700);
+    p_.texto(L"Aperte Esc cinco vezes seguidas e todas as trocas de tecla desligam.", { x, y + 28, wp, 36 }, 13, FRACO, 400, Lado::Esquerda, true);
+    p_.texto(L"Privacidade", { x, y + 82, wp, 22 }, 17, TEXTO, 700);
+    p_.texto(L"O programa só percebe as teclas com uma reação, no efeito Calor ou com as trocas ligadas. Nada é guardado nem enviado, fora as macros que você grava.",
+             { x, y + 110, wp, 60 }, 13, FRACO, 400, Lado::Esquerda, true);
+}
+
+// As saídas ligadas, com o volume de cada uma ao vivo para achar a certa. A escolha é sempre de quem usa.
+void Paginas::somDeOnde(Caixa c) {
+    const float x = c.x + 18, l = c.w - 36;
+    p_.texto(L"De onde vem o som", { x, c.y + 14, l - 40, 22 }, 17, TEXTO, 700);
+    p_.texto(L"Para os efeitos Música e Álbum", { x, c.y + 38, l, 18 }, 12, FRACO);
+    auto lista = saidas_.agora();
+    const bool achou = std::any_of(lista.begin(), lista.end(), [&](const SaidaDeSom& s) { return s.id == a_.saidaSom; });
+    if (!lista.empty() && !achou) lista.push_back({ a_.saidaSom, L"Escolhida, mas desligada", 0 });
+    const float passo = std::min(31.f, (c.h - 70) / std::max<size_t>(1, lista.size()));
+    for (size_t i = 0; i < lista.size(); i++) {
+        const Caixa b{ c.x + 8, c.y + 62 + i * passo, c.w - 16, passo - 2 };
+        const uint32_t id = nome(L"saida", static_cast<int>(i));
+        const bool esta = lista[i].id == a_.saidaSom;
+        if (ui_.clique(id, b)) a_.saidaSom = lista[i].id;
+        p_.caixa(b, esta ? 0x2C2747 : RELEVO, 8, esta ? 1.f : ui_.anima(id, ui_.sobre(id, b) ? 1.f : 0.f));
+        const float m = b.y + b.h / 2;
+        p_.anel(b.x + 16, m, 6, esta ? DESTAQUE : 0x5A6070, 1.5f);
+        if (esta) p_.circulo(b.x + 16, m, 3.2f, DESTAQUE);
+        p_.texto(lista[i].nome, { b.x + 30, b.y, b.w - 88, b.h }, 12.5f, esta ? TEXTO : 0xBFC4D0, esta ? 600 : 400);
+        p_.caixa({ b.x + b.w - 50, m - 2, 40, 4 }, 0x343946, 2);
+        if (lista[i].nivel > .02f) p_.caixa({ b.x + b.w - 50, m - 2, std::max(4.f, 40 * std::min(1.f, lista[i].nivel)), 4 }, 0x3DDC97, 2);
+    }
+}

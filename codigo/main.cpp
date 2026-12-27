@@ -81,9 +81,9 @@ void abrirMenu(HWND j) {
     AppendMenuW(menu, MF_STRING, ABRIR, L"Abrir a janela");
     SetMenuDefaultItem(menu, ABRIR, FALSE);
     AppendMenuW(menu, marca(a.ligado), LIGAR, L"Luzes ligadas");
-    AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, L"Teclas e macros");
+    AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, L"Trocas de tecla ligadas");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Modo");
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Efeito");
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), L"Brilho");
     AppendMenuW(menu, MF_STRING, SURPRESA, L"Me surpreenda");
     AppendMenuW(menu, MF_STRING, FOCO, motor->retrato().foco < 0 ? L"Foco de 25 minutos" : L"Parar o foco");
@@ -219,7 +219,7 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_GETMINMAXINFO:
-        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { static_cast<LONG>(1080 * escala(j)), static_cast<LONG>(780 * escala(j)) };
+        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { static_cast<LONG>(1100 * escala(j)), static_cast<LONG>(820 * escala(j)) };
         return 0;
     case WM_CLOSE:  // o X só esconde; as luzes continuam
         paginas->pararGravacao();
@@ -276,7 +276,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     janela = j;
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
-    const int L = std::min<int>(area.right - area.left, static_cast<int>(1180 * escala(j))), A = std::min<int>(area.bottom - area.top, static_cast<int>(840 * escala(j)));
+    const int L = std::min<int>(area.right - area.left, static_cast<int>(1200 * escala(j))), A = std::min<int>(area.bottom - area.top, static_cast<int>(860 * escala(j)));
     SetWindowPos(j, nullptr, area.left + (area.right - area.left - L) / 2, area.top + (area.bottom - area.top - A) / 2, L, A, SWP_NOZORDER | SWP_NOACTIVATE);
     const BOOL escuro = TRUE;
     const COLORREF barra = RGB(0x11, 0x13, 0x18);
