@@ -1,0 +1,55 @@
+// A ligação com o Windows: recebe cada tecla, pergunta ao Mapa o que fazer e envia o resultado.
+// PRIVACIDADE: só fica ligado com as trocas ligadas ou durante uma gravação de macro.
+// Nada do que passa por aqui é guardado, fora a macro que a pessoa mandou gravar.
+#pragma once
+#include "mapeador/executor.h"
+#include "mapeador/mapa.h"
+
+class Gancho {
+public:
+    using AoMudarCamada = std::function<void(int camada, const std::array<bool, N_TECLAS>& usadas)>;
+    Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada = nullptr);
+    ~Gancho();
+
+    void mudar(const Mapeamento& m);
+    void programa(const std::wstring& nome);
+    void soltar() { PostThreadMessageW(id_, SOLTAR, 0, 0); }
+    void gravar(bool sim);
+    bool gravando() const { return gravando_; }
+    std::vector<Passo> gravados() const { std::scoped_lock t(trava_); return gravados_; }
+    bool panico() { return panico_.exchange(false); }
+    int camada() const { return camada_; }
+    bool instalado() const { return instalado_; }
+    Executor executor;
+
+    // Teste de ponta a ponta: só trata teclas marcadas com TESTE, e nada do que sai chega a outro programa.
+    static constexpr ULONG_PTR TESTE = 0x4C555A33;
+    std::atomic<bool> emTeste{ false };
+    std::vector<int> chegaram;  // código, negativo quando sobe
+
+private:
+    static constexpr UINT ATUALIZAR = WM_APP, SOLTAR = WM_APP + 1;
+    static LRESULT CALLBACK aoTeclar(int n, WPARAM w, LPARAM l);
+    bool tratar(const KBDLLHOOKSTRUCT& e, bool desce);
+    void laco();
+    void atualizar();
+    void despachar();
+
+    const bool instalar_;
+    AoMudarCamada aoMudarCamada_;
+    std::function<void(int, bool)> trocada_;  // o Windows não mostra as teclas trocadas às reações de luz: avisa por aqui
+    mutable std::mutex trava_;
+    std::shared_ptr<const Mapeamento> m_;
+    std::wstring programa_;
+    std::vector<Passo> gravados_;
+    std::vector<int> gravadasEmbaixo_;
+    double ultimaGravada_ = 0;
+    std::atomic<bool> gravando_{ false }, panico_{ false }, instalado_{ false };
+    std::atomic<int> camada_{ 0 };
+    Mapa mapa_;
+    HHOOK gancho_ = nullptr;
+    DWORD id_ = 0;
+    HANDLE pronto_ = nullptr;
+    std::thread thread_;
+    static Gancho* eu_;
+};

@@ -4,7 +4,7 @@
 #include "tela/pincel.h"
 #include <unordered_map>
 
-struct Entrada { float x = -1, y = -1; bool baixo = false, apertou = false, soltou = false, direito = false; };
+struct Entrada { float x = -1, y = -1; bool baixo = false, apertou = false, soltou = false, direito = false; float roda = 0; std::wstring texto; };
 
 constexpr uint32_t nome(const wchar_t* s, int n = 0) {
     uint32_t h = 2166136261u;
@@ -15,7 +15,7 @@ constexpr uint32_t nome(const wchar_t* s, int n = 0) {
 class Controles {
 public:
     explicit Controles(Pincel& p) : p_(p) {}
-    void comecar(const Entrada& e, float dt) { if (!e_.baixo) ativo_ = 0; e_ = e; dt_ = dt; mao_ = false; }
+    void comecar(const Entrada& e, float dt) { if (!e_.baixo) ativo_ = 0; e_ = e; dt_ = dt; tempo_ += dt; mao_ = false; }
     const Entrada& mouse() const { return e_; }
     bool mao() const { return mao_; }
 
@@ -28,14 +28,15 @@ public:
     bool chave(uint32_t id, Caixa c, const std::wstring& titulo, const std::wstring& explica, bool& v);
     bool barra(uint32_t id, Caixa c, const std::wstring& titulo, int& v, int de, int ate, const std::wstring& valor);
     bool opcoes(uint32_t id, Caixa c, const std::vector<std::wstring>& itens, int& v);
+    bool campo(uint32_t id, Caixa c, std::wstring& texto, const std::wstring& dica);
     bool ficha(uint32_t id, Caixa c, const std::wstring& texto, bool marcada);
     bool seletor(uint32_t id, Caixa c, uint32_t& cor);
 
 private:
     Pincel& p_;
     Entrada e_;
-    float dt_ = 0;
-    uint32_t ativo_ = 0;
+    float dt_ = 0, tempo_ = 0;
+    uint32_t ativo_ = 0, foco_ = 0;
     bool mao_ = false;
     std::unordered_map<uint32_t, float> anima_;
     std::unordered_map<uint32_t, Hsv> tons_;

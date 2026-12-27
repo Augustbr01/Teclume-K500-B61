@@ -36,6 +36,8 @@ public:
     struct Parada { uint32_t cor; float alfa; bool operator<(const Parada& o) const { return std::tie(cor, alfa) < std::tie(o.cor, o.alfa); } };
     void degrade(Caixa c, const std::vector<Parada>& cores, float raio, bool deitado = true);
     void texto(const std::wstring& s, Caixa c, float tamanho, uint32_t cor, int peso = 400, Lado lado = Lado::Esquerda, bool quebrar = false);
+    void recortar(Caixa c) { rt_->PushAxisAlignedClip({ c.x, c.y, c.x + c.w, c.y + c.h }, D2D1_ANTIALIAS_MODE_ALIASED); }
+    void fimRecorte() { rt_->PopAxisAlignedClip(); }
     void icone(wchar_t simbolo, Caixa c, float tamanho, uint32_t cor);
     float largura(const std::wstring& s, float tamanho, int peso = 400);
 

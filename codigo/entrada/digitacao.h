@@ -27,7 +27,7 @@ struct Toque { int tecla = -1; bool desceu = false; };
 inline Toque lerToque(LPARAM l) {
     RAWINPUT r;
     UINT n = sizeof r;
-    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1) || r.header.dwType != RIM_TYPEKEYBOARD) return {};
+    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l), RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1) || r.header.dwType != RIM_TYPEKEYBOARD || !r.header.hDevice) return {};  // sem aparelho: veio de um programa
     const int c = r.data.keyboard.MakeCode | (r.data.keyboard.Flags & RI_KEY_E0 ? 0x100 : 0);
     for (size_t i = 0; i < N_TECLAS; i++) if (VARREDURAS[i] == c) return { static_cast<int>(i), !(r.data.keyboard.Flags & RI_KEY_BREAK) };
     return {};

@@ -38,12 +38,16 @@ void surpreender(Ajustes& a) {
 
 bool Paginas::iniciar() {
     for (int i : { 16, 17, 29, 29, 29, 30, 31, 32, 35, 36, 45, 47, 56, 56, 56, 56 }) for (int n = 0; n < 2; n++) (*minis_)[CALOR].efeitos.apertou(i);
+    if (guardar_) mapa_ = abrirMapa();
+    gancho_.mudar(mapa_);
     return p_.iniciar();
 }
 
 void Paginas::guardarJa() {
     if (semMudar_ >= 0 && guardar_) salvarAjustes(motor_.ajustes());
     semMudar_ = -1;
+    if (semMudarMapa_ >= 0 && guardar_) guardarMapa(mapa_);
+    semMudarMapa_ = -1;
 }
 
 std::wstring Paginas::resumo(const Visual& v) const {
@@ -61,25 +65,29 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     rt->Clear(D2D1::ColorF(FUNDO));
 
     lateral(A);
+    if (pagina != TECLAS_MACROS) pararGravacao();
     const float x = 236, w = L - x - 24;
     const float alturaTeclas = std::min((w - 36) * (BASE - TOPO + 8) / (DIREITA - ESQUERDA + 8), A * .37f);
     const Caixa topo{ x, 24, w, alturaTeclas + 36 };
     painel(topo);
     Luzes mostra = r_.luzes;
     if (pagina == DESENHAR) for (size_t i = 0; i < N_TECLAS; i++) mostra[i] = deHex(a_.desenho[i]);
-    teclado(topo.menor(18), mostra);
+    if (pagina == TECLAS_MACROS && vista_ < 2) tecladoMapa(topo.menor(18));
+    else teclado(topo.menor(18), mostra);
 
     const Caixa resto{ x, topo.y + topo.h + 14, w, A - topo.y - topo.h - 38 };
     saidas_.ligar(pagina == AJUSTES);
     if (pagina == MODOS_) modos(resto);
     else if (pagina == REACAO) reacao(resto);
     else if (pagina == POR_TECLA) porTecla(resto);
+    else if (pagina == TECLAS_MACROS) teclasMacros(resto);
     else if (pagina == DESENHAR) desenho(resto);
     else if (pagina == PROGRAMAS) programas(resto);
     else ajustes(resto);
 
     if (!(a_ == antes)) { motor_.mudar(a_); semMudar_ = 0; }
     else if (semMudar_ >= 0 && (semMudar_ += dt) > .6f) guardarJa();
+    if (semMudarMapa_ >= 0 && (semMudarMapa_ += dt) > .8f) guardarJa();
 }
 
 void Paginas::lateral(float A) {
@@ -90,7 +98,7 @@ void Paginas::lateral(float A) {
     p_.texto(L"K500-B61", { 58, 41, 140, 16 }, 11.5f, FRACO);
 
     struct Item { const wchar_t* nome; wchar_t icone; };
-    constexpr Item ITENS[] = { { L"Modos", 0xE790 }, { L"Reação às teclas", 0xE765 }, { L"Tecla por tecla", 0xE7C9 }, { L"Desenho", 0xE771 }, { L"Programas", 0xECAA }, { L"Ajustes", 0xE713 } };
+    constexpr Item ITENS[] = { { L"Modos", 0xE790 }, { L"Reação às teclas", 0xE765 }, { L"Luz por tecla", 0xE7C9 }, { L"Teclas e macros", 0xE92E }, { L"Desenho", 0xE771 }, { L"Programas", 0xECAA }, { L"Ajustes", 0xE713 } };
     for (int i = 0; i < N_PAGINAS; i++) {
         const Caixa b{ 12, 84.f + i * 44, 188, 40 };
         const uint32_t id = nome(L"pagina", i);
@@ -113,14 +121,22 @@ void Paginas::lateral(float A) {
     p_.texto(s.texto, { 35, A - 63, 165, 36 }, 12, FRACO, 400, Lado::Esquerda, true);
 }
 
-void Paginas::teclado(Caixa c, const Luzes& l) {
-    const float s = std::min(c.w / (DIREITA - ESQUERDA + 8), c.h / (BASE - TOPO + 8));
+std::array<Caixa, N_TECLAS> Paginas::lugares(Caixa c, float& s) const {
+    s = std::min(c.w / (DIREITA - ESQUERDA + 8), c.h / (BASE - TOPO + 8));
     const float ox = c.x + (c.w - (DIREITA - ESQUERDA + 8) * s) / 2, oy = c.y + (c.h - (BASE - TOPO + 8) * s) / 2;
     std::array<Caixa, N_TECLAS> k;
-    std::array<Luz, N_TECLAS> cor;
     for (size_t i = 0; i < N_TECLAS; i++) {
         const Tecla& t = TECLAS[i];
         k[i] = { ox + (t.x0 - ESQUERDA) * s, oy + (t.y0 - TOPO) * s, (t.x1 - t.x0 + 8) * s, (t.y1 - t.y0 + 4) * s };
+    }
+    return k;
+}
+
+void Paginas::teclado(Caixa c, const Luzes& l) {
+    float s;
+    const auto k = lugares(c, s);
+    std::array<Luz, N_TECLAS> cor;
+    for (size_t i = 0; i < N_TECLAS; i++) {
         cor[i] = l[i] * (1 / std::max(1.f, l[i].maior()));
         const float m = 26 * s;
         if (cor[i].maior() > .004f) p_.brilho({ k[i].x - m, k[i].y - m, k[i].w + 2 * m, k[i].h + 2 * m }, paraHex(cor[i] * (1 / cor[i].maior())), .5f * luzParaTela(cor[i].maior()));
@@ -306,7 +322,7 @@ void Paginas::reacao(Caixa c) {
     v.wasd = wasd;
     ui_.chave(nome(L"caps"), { x + w + 40, dois.y + 16, w, 48 }, L"Avisar Caps Lock", L"A tecla Caps fica branca enquanto estiver ligado", a_.caps);
     ui_.chave(nome(L"volume"), { x, dois.y + 78, w, 48 }, L"Barra de volume", L"Aparece nas teclas de 1 a = quando o volume muda", a_.barraVolume);
-    p_.texto(L"Privacidade: o programa só percebe as teclas quando há uma reação escolhida ou no modo Calor. Cada toque vira uma luz e é esquecido: nada é guardado nem enviado.",
+    p_.texto(L"Privacidade: o programa só percebe as teclas com uma reação, no modo Calor ou com as trocas ligadas. Nada é guardado nem enviado, fora as macros que você grava.",
              { x + w + 40, dois.y + 84, w, 60 }, 12, FRACO, 400, Lado::Esquerda, true);
 }
 
@@ -485,7 +501,7 @@ void Paginas::ajustes(Caixa c) {
         if (ui_.botao(nome(L"foco", m), { x + i * (b + 10), y + 82, b, 38 }, m ? std::to_wstring(m) + L" min" : L"Parar", m == 25 && r_.foco < 0)) motor_.foco(m);
         i++;
     }
-    p_.texto(L"Atalhos: Ctrl + Alt + Shift com L liga e desliga, M troca o modo, P troca a paleta, S surpreende.", { x, y + 134, l, 64 }, 12, FRACO, 400, Lado::Esquerda, true);
+    p_.texto(L"Atalhos: Ctrl + Alt + Shift com L liga e desliga, M troca o modo, P troca a paleta, S surpreende, K liga as teclas e macros.", { x, y + 134, l, 64 }, 12, FRACO, 400, Lado::Esquerda, true);
 }
 
 // A lista das saídas ligadas, com o volume de cada uma ao vivo para achar a certa. A escolha é sempre de quem usa.

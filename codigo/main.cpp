@@ -2,6 +2,7 @@
 #include "conferir.h"
 #include "entrada/digitacao.h"
 #include "tela/paginas.h"
+#include <commdlg.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <windowsx.h>
@@ -9,14 +10,16 @@
 #include <chrono>
 
 namespace {
-constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3;
+constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6;
 constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
-enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, BRILHO_ = 100, MODO_ = 300 };
-enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA };
+enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, BRILHO_ = 100, MODO_ = 300 };
+enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS };
 constexpr const wchar_t* CLASSE = L"LuzesDoTeclado";
 
 std::unique_ptr<Motor> motor;
+std::unique_ptr<Gancho> gancho;
 std::unique_ptr<Paginas> paginas;
+std::atomic<HWND> janela{ nullptr };
 Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> alvo;
 Entrada entrada;
 NOTIFYICONDATAW icone{};
@@ -57,6 +60,18 @@ template <class F> void trocar(F f) {
     salvarAjustes(a);
 }
 
+void comandoLuz(int qual) {
+    switch (qual) {
+    case acao::LIGA_LUZ: trocar([](Ajustes& a) { a.ligado = !a.ligado; }); break;
+    case acao::PROXIMO_MODO: trocar([](Ajustes& a) { escolherModo(a, (a.visual.modo + 1) % N_MODOS); }); break;
+    case acao::PROXIMA_PALETA: trocar([](Ajustes& a) { a.paletaDoModo[a.visual.modo] = a.visual.paleta = (a.visual.paleta + 1) % static_cast<int>(paletas().size()); }); break;
+    case acao::MAIS_BRILHO: trocar([](Ajustes& a) { a.brilho = std::min(100, a.brilho + 10); }); break;
+    case acao::MENOS_BRILHO: trocar([](Ajustes& a) { a.brilho = std::max(5, a.brilho - 10); }); break;
+    case acao::SURPRESA: trocar(surpreender); break;
+    case acao::FOCO: motor->foco(motor->retrato().foco < 0 ? 25 : 0); break;
+    }
+}
+
 void abrirMenu(HWND j) {
     const Ajustes a = motor->ajustes();
     const auto marca = [](bool m) -> UINT { return MF_STRING | (m ? MF_CHECKED : MF_UNCHECKED); };
@@ -66,6 +81,7 @@ void abrirMenu(HWND j) {
     AppendMenuW(menu, MF_STRING, ABRIR, L"Abrir a janela");
     SetMenuDefaultItem(menu, ABRIR, FALSE);
     AppendMenuW(menu, marca(a.ligado), LIGAR, L"Luzes ligadas");
+    AppendMenuW(menu, marca(paginas->teclasLigadas()), TECLAS_, L"Teclas e macros");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modo), L"Modo");
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(brilho), L"Brilho");
@@ -81,8 +97,9 @@ void abrirMenu(HWND j) {
     if (i == ABRIR) mostrarJanela(j);
     else if (i == SAIR) DestroyWindow(j);
     else if (i == LIGAR) trocar([](Ajustes& x) { x.ligado = !x.ligado; });
-    else if (i == SURPRESA) trocar(surpreender);
-    else if (i == FOCO) motor->foco(motor->retrato().foco < 0 ? 25 : 0);
+    else if (i == TECLAS_) paginas->ligarTeclas(!paginas->teclasLigadas());
+    else if (i == SURPRESA) comandoLuz(acao::SURPRESA);
+    else if (i == FOCO) comandoLuz(acao::FOCO);
     else if (i >= MODO_) trocar([&](Ajustes& x) { escolherModo(x, static_cast<int>(i - MODO_)); });
     else if (i > BRILHO_) trocar([&](Ajustes& x) { x.brilho = static_cast<int>(i - BRILHO_); });
 }
@@ -105,6 +122,9 @@ void pintar(HWND j) {
         alvo->BeginDraw();
         paginas->desenhar(alvo.Get(), t.width, t.height, entrada, dt);
         entrada.apertou = entrada.soltou = entrada.direito = false;
+        entrada.roda = 0;
+        entrada.texto.clear();
+        if (paginas->pediuArquivo()) PostMessageW(j, PROCURAR, 0, 0);
         if (alvo->EndDraw() == D2DERR_RECREATE_TARGET) { paginas->soltar(); alvo.Reset(); }
     }
     EndPaint(j, &ps);
@@ -112,6 +132,10 @@ void pintar(HWND j) {
 
 LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
     if (barraRecriada && m == barraRecriada) { mostrarEstado(j, true); return 0; }
+    const auto toque = [](int k, bool desceu) {  // segurar a tecla conta uma vez só
+        if (desceu && !embaixo[k]) motor->apertou(k);
+        embaixo[k] = desceu;
+    };
     const auto mouse = [&] { entrada.x = GET_X_LPARAM(l) / escala(j); entrada.y = GET_Y_LPARAM(l) / escala(j); };
     switch (m) {
     case AVISO_ICONE:
@@ -128,23 +152,21 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
             return 0;
         }
         mostrarEstado(j);
+        gancho->programa(motor->retrato().programa);
+        if (gancho->panico()) paginas->ligarTeclas(false);
         motor->caps(GetKeyState(VK_CAPITAL) & 1);
         if (const bool precisa = precisaDasTeclas(motor->ajustes()); precisa != escutando && escutarTeclas(j, precisa)) { escutando = precisa; embaixo = {}; }
         return 0;
     case WM_INPUT:
-        if (const Toque t = lerToque(l); t.tecla >= 0) {  // segurar a tecla conta uma vez só
-            if (t.desceu && !embaixo[t.tecla]) motor->apertou(t.tecla);
-            embaixo[t.tecla] = t.desceu;
-        }
+        if (const Toque t = lerToque(l); t.tecla >= 0) toque(t.tecla, t.desceu);
         break;
+    case TROCADA: if (escutando) toque(static_cast<int>(w), l != 0); return 0;
     case WM_HOTKEY:
-        if (w == A_LIGAR) trocar([](Ajustes& a) { a.ligado = !a.ligado; });
-        else if (w == A_MODO) trocar([](Ajustes& a) { escolherModo(a, (a.visual.modo + 1) % N_MODOS); });
-        else if (w == A_PALETA) trocar([](Ajustes& a) { a.paletaDoModo[a.visual.modo] = a.visual.paleta = (a.visual.paleta + 1) % static_cast<int>(paletas().size()); });
-        else trocar(surpreender);
+        if (w == A_TECLAS) paginas->ligarTeclas(!paginas->teclasLigadas());
+        else comandoLuz(w == A_LIGAR ? acao::LIGA_LUZ : w == A_MODO ? acao::PROXIMO_MODO : w == A_PALETA ? acao::PROXIMA_PALETA : acao::SURPRESA);
         return 0;
     case WM_WTSSESSION_CHANGE:
-        if (w == WTS_SESSION_LOCK) motor->bloqueado(true);
+        if (w == WTS_SESSION_LOCK) { motor->bloqueado(true); paginas->pararGravacao(); gancho->soltar(); }
         else if (w == WTS_SESSION_UNLOCK) motor->bloqueado(false);
         return 0;
     case WM_MOUSEMOVE: {
@@ -159,13 +181,37 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: mouse(); entrada.baixo = false; entrada.soltou = true; ReleaseCapture(); return 0;
     case WM_CAPTURECHANGED: entrada.baixo = false; return 0;
     case WM_RBUTTONDOWN: mouse(); entrada.direito = true; return 0;
+    case WM_MOUSEWHEEL: entrada.roda += GET_WHEEL_DELTA_WPARAM(w) / static_cast<float>(WHEEL_DELTA); return 0;
+    case WM_CHAR:
+        if (w == 22) {  // Ctrl+V
+            if (OpenClipboard(j)) {
+                if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) if (const auto* t = static_cast<const wchar_t*>(GlobalLock(h))) {
+                    for (; *t && entrada.texto.size() < 2000; t++) entrada.texto += *t < 32 ? L' ' : *t;
+                    GlobalUnlock(h);
+                }
+                CloseClipboard();
+            }
+        } else entrada.texto += static_cast<wchar_t>(w);
+        return 0;
+    case COMANDO_LUZ: comandoLuz(static_cast<int>(w)); return 0;
+    case PROCURAR: {
+        wchar_t caminho[1024]{};
+        OPENFILENAMEW o{ sizeof o };
+        o.hwndOwner = j; o.lpstrFile = caminho; o.nMaxFile = 1024;
+        o.lpstrFilter = L"Programas e atalhos\0*.exe;*.lnk;*.bat;*.url\0Todos os arquivos\0*.*\0";
+        o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_NODEREFERENCELINKS | OFN_HIDEREADONLY;
+        if (GetOpenFileNameW(&o)) paginas->arquivo(caminho);
+        return 0;
+    }
     case WM_SETCURSOR:
         if (LOWORD(l) != HTCLIENT) break;
         SetCursor(LoadCursorW(nullptr, paginas->mao() ? IDC_HAND : IDC_ARROW));
         return TRUE;
     case WM_PAINT: pintar(j); return 0;
     case WM_ERASEBKGND: return 1;
-    case WM_SIZE: if (alvo && w != SIZE_MINIMIZED) alvo->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); return 0;
+    case WM_SIZE:
+        if (w == SIZE_MINIMIZED) paginas->pararGravacao();
+        if (alvo && w != SIZE_MINIMIZED) alvo->Resize(D2D1::SizeU(LOWORD(l), HIWORD(l))); return 0;
     case WM_DPICHANGED: {
         const RECT* r = reinterpret_cast<RECT*>(l);
         if (alvo) alvo->SetDpi(LOWORD(w), LOWORD(w));
@@ -176,6 +222,7 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = { static_cast<LONG>(1080 * escala(j)), static_cast<LONG>(780 * escala(j)) };
         return 0;
     case WM_CLOSE:  // o X só esconde; as luzes continuam
+        paginas->pararGravacao();
         paginas->guardarJa();
         KillTimer(j, QUADRO);
         ShowWindow(j, SW_HIDE);
@@ -195,6 +242,7 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (__argc > 2 && !wcscmp(__wargv[1], L"--conferir")) return conferir(__wargv[2]);
+    if (__argc > 2 && !wcscmp(__wargv[1], L"--teclas")) return conferirTeclas(__wargv[2]);
     if (__argc > 2 && !wcscmp(__wargv[1], L"--ouvir")) return ouvir(__wargv[2]);
     if (__argc > 4 && !wcscmp(__wargv[1], L"--testar")) return testar(__wargv[2], _wtoi(__wargv[3]), std::vector<std::wstring>(__wargv + 4, __wargv + __argc));
     if (__argc > 4 && !wcscmp(__wargv[1], L"--foto")) return fotografar(__wargv[2], _wtoi(__wargv[3]), _wtoi(__wargv[4]), std::vector<std::wstring>(__wargv + 5, __wargv + __argc));
@@ -211,7 +259,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     motor = std::make_unique<Motor>(lerAjustes(), true);
-    paginas = std::make_unique<Paginas>(*motor, true);
+    gancho = std::make_unique<Gancho>(true,
+        [](int qual) { if (HWND j = janela) PostMessageW(j, COMANDO_LUZ, static_cast<WPARAM>(qual), 0); },
+        [](int camada, const std::array<bool, N_TECLAS>& usadas) { motor->realce(camada, usadas); },
+        [](int tecla, bool desceu) { if (HWND j = janela) PostMessageW(j, TROCADA, static_cast<WPARAM>(tecla), desceu); });
+    paginas = std::make_unique<Paginas>(*motor, *gancho, true);
     if (!paginas->iniciar()) return 1;
     motor->comecar();
 
@@ -221,6 +273,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     barraRecriada = RegisterWindowMessageW(L"TaskbarCreated");
     HWND j = CreateWindowExW(0, CLASSE, L"Luzes do teclado", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1160, 820, nullptr, nullptr, inst, nullptr);
     if (!j) return 1;
+    janela = j;
     RECT area;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     const int L = std::min<int>(area.right - area.left, static_cast<int>(1180 * escala(j))), A = std::min<int>(area.bottom - area.top, static_cast<int>(840 * escala(j)));
@@ -234,10 +287,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetTimer(j, RELOGIO, 120, nullptr);
     WTSRegisterSessionNotification(j, NOTIFY_FOR_THIS_SESSION);
     int n = A_LIGAR;
-    for (UINT t : { 'L', 'M', 'P', 'S' }) RegisterHotKey(j, n++, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, t);
+    for (UINT t : { 'L', 'M', 'P', 'S', 'K' }) RegisterHotKey(j, n++, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, t);
     if (!escondido) mostrarJanela(j);
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    janela = nullptr;
+    gancho.reset();   // primeiro ele: solta qualquer tecla que ainda esteja apertada
     paginas.reset();
     motor.reset();
     return 0;

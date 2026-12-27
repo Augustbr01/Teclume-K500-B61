@@ -31,6 +31,7 @@ struct PorTecla {
     bool mudada() const { return efeito != PADRAO || reacao >= 0; }
     bool operator==(const PorTecla&) const = default;
 };
+constexpr uint32_t CORES_CAMADA[] = { 0xFFFFFF, 0x3DDC97, 0xFFA020, 0xFF5AA0 };  // das camadas de teclas
 struct Regra { std::wstring programa; Visual visual; bool operator==(const Regra&) const = default; };
 
 struct Ajustes {

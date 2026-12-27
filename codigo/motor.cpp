@@ -66,7 +66,8 @@ void Motor::laco() {
         bool oficial = false;
         int modoAntes = -1, errosSeguidos = 0, envios = 0, erros = 0;
         double msEnvios = 0;
-        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0;
+        float mistura = 1, forca = 0, volume = -1, volumeMostra = 0, foco = -1, focoTotal = 0, faseTecla = 0, realceForca = 0;
+        uint32_t realceCor = 0;
         auto antes = Relogio::now(), ultimoEnvio = antes - std::chrono::hours(1);
 
         HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -86,10 +87,14 @@ void Motor::laco() {
 
             Ajustes aj;
             std::vector<int> toques;
+            int camada;
+            std::array<bool, N_TECLAS> daCamada;
             {
                 std::scoped_lock t(trava_);
                 aj = ajustes_;
                 toques.swap(toques_);
+                camada = realceCamada_;
+                daCamada = realceTeclas_;
                 if (focoPedido_ >= 0) { focoTotal = focoPedido_ * 60.f; foco = focoPedido_ ? 0.f : -1.f; focoPedido_ = -1; }
             }
             if (oficialCada.hora()) oficial = Computador::programaOficialAberto();
@@ -162,6 +167,10 @@ void Motor::laco() {
                 else if (foco < focoTotal + 6) { const float b = .5f + .5f * std::sin(foco * 9); for (Luz& l : saida) l = misturar(l, deHex(0x30FF80), b); }
                 else foco = -1;
             }
+            // Com uma camada de teclas ativa, acendem só as teclas que ela usa.
+            if (camada) realceCor = CORES_CAMADA[camada];
+            realceForca += ((camada ? 1.f : 0.f) - realceForca) * (1 - std::exp(-dt / .05f));
+            if (realceForca > .01f) for (size_t i = 0; i < N_TECLAS; i++) saida[i] = misturar(saida[i], daCamada[i] ? deHex(realceCor) : saida[i] * .06f, realceForca);
             if (aj.caps && caps_) saida[CAPS] = { 1, 1, 1 };
 
             // Brilho geral: menu, noite, PC parado e tela bloqueada, sempre com transição.
@@ -199,6 +208,7 @@ void Motor::laco() {
                 retrato_.foco = foco >= 0 && focoTotal > 0 ? std::min(1.f, foco / focoTotal) : -1;
                 retrato_.focoMinutos = std::max(0.f, (focoTotal - foco) / 60);
                 retrato_.regraAtiva = regra != aj.regras.end() ? regra->programa : L"";
+                retrato_.programa = programa;
                 retrato_.recentes = recentes;
                 retrato_.envios = envios; retrato_.erros = erros;
                 retrato_.msEnvio = envios ? msEnvios / envios : 0;

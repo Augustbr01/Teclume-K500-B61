@@ -1,0 +1,186 @@
+// Confere as trocas de tecla: primeiro só as contas, depois de ponta a ponta pelo Windows.
+// Nada do que é testado chega aos outros programas: as teclas de teste são marcadas e engolidas.
+#include "conferir.h"
+#include "entrada/digitacao.h"
+#include "mapeador/gancho.h"
+#include <cstdio>
+#include <random>
+
+namespace {
+constexpr int CAPS_T = 28, I_ = 22, J_ = 35, W_ = 16, A_ = 29, B_ = 46, ESPACO = 56;
+
+struct Simula {
+    Mapa mapa;
+    double t = 0;
+    std::string saiu;
+    explicit Simula(const Mapeamento& m, size_t perfil = 0) { mapa.usar(std::make_shared<Mapeamento>(m), perfil); }
+    void anotar() {
+        char b[32];
+        for (const Saida& s : mapa.saidas) {
+            if (s.tipo == Saida::DESCE || s.tipo == Saida::SOBE) sprintf_s(b, "%c%X ", s.tipo == Saida::DESCE ? '+' : '-', s.codigo);
+            else sprintf_s(b, "%s ", s.tipo == Saida::COMECA ? "comeca" : s.tipo == Saida::TERMINA ? "termina" : "panico");
+            saiu += b;
+        }
+        mapa.saidas.clear();
+    }
+    void tecla(int k, bool desce) {
+        t += 5;
+        const bool engole = mapa.evento(k, desce, t);
+        anotar();
+        if (!engole) { char b[32]; sprintf_s(b, "%c(%s) ", desce ? '+' : '-', TECLAS[k].nome); saiu += b; }
+    }
+    void toque(int k) { tecla(k, true); tecla(k, false); }
+    void espera(double ms) { for (const double fim = t + ms; t < fim; t += 1) { mapa.passar(t); anotar(); } }
+    std::string tudo() { std::string s; s.swap(saiu); if (!s.empty()) s.pop_back(); return s; }
+};
+}
+
+int conferirTeclas(const wchar_t* relatorio) {
+    FILE* arq = nullptr;
+    if (_wfopen_s(&arq, relatorio, L"w") || !arq) return 1;
+    int falhas = 0, feitos = 0;
+    const auto igual = [&](const char* nome, const std::string& veio, const std::string& devia) {
+        feitos++;
+        if (veio != devia) { falhas++; std::fprintf(arq, "FALHA %s\n   devia: %s\n   veio:  %s\n", nome, devia.c_str(), veio.c_str()); }
+    };
+    const auto certo = [&](const char* nome, bool ok) { feitos++; if (!ok) { falhas++; std::fprintf(arq, "FALHA %s\n", nome); } };
+    Mapeamento base;
+    base.ligado = true;
+    const auto com = [&](std::initializer_list<int> quais) { Mapeamento m = base; for (int q : quais) aplicarPronta(prontas()[q], m.perfis[0]); return m; };
+
+    { Mapeamento m = com({ 0 }); m.ligado = false; Simula s(m); s.toque(I_); s.toque(CAPS_T); igual("desligado: tudo passa", s.tudo(), "+(I) -(I) +(CapsLock) -(CapsLock)"); }
+    { Simula s(com({ 0 }));
+      s.tecla(CAPS_T, true); s.tecla(I_, true); s.tecla(I_, false); s.tecla(CAPS_T, false);
+      igual("Caps + I vira seta", s.tudo(), "+148 -148");
+      s.toque(I_); igual("I sozinho continua I", s.tudo(), "+(I) -(I)");
+      s.toque(CAPS_T); s.espera(40); igual("um toque em Caps continua Caps Lock", s.tudo(), "+3A -3A");
+      s.tecla(CAPS_T, true); s.espera(400); s.tecla(CAPS_T, false); s.espera(40); igual("segurar Caps nao liga Caps Lock", s.tudo(), "");
+      s.tecla(CAPS_T, true); s.tecla(W_, true); s.tecla(J_, true); s.tecla(W_, false); s.tecla(J_, false); s.tecla(CAPS_T, false);
+      igual("W A S D livre junto com as setas", s.tudo(), "+(W) +14B -(W) -14B");
+      s.tecla(CAPS_T, true); s.tecla(I_, true); s.tecla(CAPS_T, false); s.tecla(I_, false); s.toque(I_);
+      igual("soltar Caps antes da seta nao prende nada", s.tudo(), "+148 -148 +(I) -(I)");
+      s.tecla(CAPS_T, true); s.tecla(I_, true); s.tecla(I_, true); s.tecla(I_, true); s.tecla(I_, false); s.tecla(CAPS_T, false);
+      igual("segurar a seta repete", s.tudo(), "+148 +148 +148 -148"); }
+    { Simula s(com({ 1 })); s.toque(52); s.tecla(57, true); s.tecla(59, true); s.tecla(57, false); s.tecla(59, false); s.toque(60); s.toque(W_);
+      igual("setas no canto direito", s.tudo(), "+148 -148 +14B +150 -14B -150 +14D -14D +(W) -(W)"); }
+    { Simula s(com({ 0, 2 }));
+      s.tecla(CAPS_T, true); s.toque(ESPACO); s.tecla(CAPS_T, false); certo("Caps + Espaco trava a camada 2", s.mapa.camada() == 2);
+      s.toque(I_); s.toque(W_); igual("setas travadas", s.tudo(), "+148 -148 +(W) -(W)");
+      s.tecla(CAPS_T, true); s.toque(ESPACO); s.tecla(CAPS_T, false); s.toque(I_); igual("destravou", s.tudo(), "+(I) -(I)"); }
+    { Mapeamento m = base; m.perfis[0].camadas[0][A_][acao::SEGURAR] = { acao::TECLA, 0x1D }; Simula s(m);
+      s.tecla(A_, true); s.tecla(B_, true); s.tecla(B_, false); s.tecla(A_, false); igual("segurar A como Ctrl: Ctrl sai antes do B", s.tudo(), "+1D +30 -30 -1D");
+      s.toque(A_); s.espera(40); igual("tocar A continua A", s.tudo(), "+1E -1E"); }
+    { Mapeamento m = base; auto& g = m.perfis[0].camadas[0][A_]; g[acao::DUPLO] = { acao::TECLA, 0x2E, acao::CTRL }; Simula s(m);
+      s.toque(A_); s.toque(A_); s.espera(300); igual("toque duplo", s.tudo(), "+1D +2E -2E -1D");
+      s.toque(A_); s.espera(300); igual("toque simples espera e sai", s.tudo(), "+1E -1E");
+      s.toque(A_); s.toque(B_); s.espera(300); igual("outra tecla apressa o toque simples", s.tudo(), "+1E +30 -30 -1E"); }
+    { Mapeamento m = base; m.perfis[0].camadas[0][A_][0] = { acao::TECLA, 0x1E, 0, true }; Simula s(m); s.tecla(A_, true); s.espera(500); s.tecla(A_, false);
+      const std::string x = s.tudo(); const auto n = std::count(x.begin(), x.end(), '+'); certo("repetir rapido", n >= 8 && n <= 11 && n == std::count(x.begin(), x.end(), '-')); }
+    { Mapeamento m = base; m.perfis[0].camadas[0][A_][0] = { acao::NADA }; m.perfis[0].camadas[0][B_][0] = { acao::TEXTO, 0, 0, false, L"oi" }; Simula s(m);
+      s.toque(A_); s.toque(B_); igual("desligada e texto", s.tudo(), "comeca termina"); }
+    { Mapeamento m = com({ 0 }); m.perfis.push_back(m.perfis[0]); m.perfis[1].pausado = true; Simula s(m, 1); s.tecla(CAPS_T, true); s.toque(I_); s.tecla(CAPS_T, false); igual("perfil pausado", s.tudo(), "+(CapsLock) +(I) -(I) -(CapsLock)"); }
+    { Simula s(com({ 0 })); s.tecla(CAPS_T, true); s.tecla(I_, true); s.tudo(); for (int i = 0; i < 5; i++) s.toque(0); const std::string x = s.tudo(); certo("Esc cinco vezes desliga e solta tudo", x.find("panico") != std::string::npos && x.find("-148") != std::string::npos); }
+    for (const Pronta& p : prontas()) {
+        Perfil f;
+        aplicarPronta(p, f);
+        const bool usou = emUso(p, f);
+        tirarPronta(p, f);
+        certo("cada opcao pronta entra e sai por completo", usou && f == Perfil{});
+    }
+    { Mapeamento m = com({ 0, 1, 4, 6 }); m.prazo = 260; m.perfis[0].camadas[3][5][acao::DUPLO] = { acao::TEXTO, 0, 0, true, L"ação | \\p \\ 100% ✓\nfim\n" };
+      m.perfis.push_back(m.perfis[0]); m.perfis[1].programa = L"Programação|1.exe"; m.perfis[1].pausado = true;
+      m.macros = { { 7, L"Olá | mundo", { { acao::DESCE, 0x1E }, { acao::ESPERA, 35 }, { acao::SOBE, 0x1E }, { acao::CLIQUE, 1 } }, acao::VEZES, 12, true }, { 9, L"", {} } };
+      certo("o arquivo volta igual", lerMapa(escreverMapa(m)) == m); }
+    certo("arquivo vazio ou estragado nao derruba", lerMapa("") == Mapeamento{} && lerMapa("tecla|9|999|7|x\nperfil\nmacro|\ngeral\ntecla|0|3|0|8|9|0|0|\n").perfis.size() == 1);
+
+    // Sorteio: 60 mil apertos ao acaso, com trocas ao acaso. No fim, nenhuma tecla pode ficar presa.
+    std::mt19937 dado(11);
+    const auto sorte = [&](int n) { return static_cast<int>(dado() % n); };
+    int presas = 0;
+    for (int rodada = 0; rodada < 60; rodada++) {
+        Mapeamento m = base;
+        for (int n = 0; n < 120; n++) {
+            Acao a{ sorte(acao::N_TIPOS), 0x10 + sorte(40), sorte(16), sorte(4) == 0 };
+            if (a.tipo == acao::CAMADA || a.tipo == acao::TRAVA) a.codigo = 1 + sorte(3);
+            m.perfis[0].camadas[sorte(4)][sorte(61)][sorte(3)] = a;
+        }
+        Simula s(m);
+        std::map<int, int> abertas;
+        int comecos = 0;
+        std::array<bool, N_TECLAS> dedo{};
+        const auto contar = [&] {
+            for (const Saida& x : s.mapa.saidas) {
+                if (x.tipo == Saida::DESCE) abertas[x.codigo] = 1;
+                else if (x.tipo == Saida::SOBE) abertas[x.codigo] = 0;
+                else if (x.tipo == Saida::COMECA) comecos++;
+                else if (x.tipo == Saida::TERMINA) comecos--;
+            }
+            s.mapa.saidas.clear();
+        };
+        for (int n = 0; n < 1000; n++) {
+            const int k = 1 + sorte(60);
+            s.t += sorte(5) ? sorte(60) : sorte(500);
+            const bool desce = !dedo[k] || sorte(4) == 0;
+            s.mapa.evento(k, desce, s.t);
+            dedo[k] = desce;
+            contar();
+        }
+        for (int k = 0; k < 61; k++) if (dedo[k]) { s.mapa.evento(k, false, s.t += 3); contar(); }
+        for (int n = 0; n < 700; n++) { s.mapa.passar(s.t += 1); contar(); }
+        for (const auto& [codigo, sim] : abertas) presas += sim;
+        presas += std::abs(comecos);
+    }
+    certo("sorteio: nenhuma tecla presa", presas == 0);
+    std::fprintf(arq, "contas: %d conferencias, %d falhas\n", feitos, falhas);
+    std::fflush(arq);
+
+    // Pelo Windows de verdade, com teclas marcadas que ninguém mais recebe.
+    std::atomic<int> camadas{ 0 };
+    std::atomic<int> avisos{ 0 };
+    Gancho g(true, nullptr, [&](int c, const std::array<bool, N_TECLAS>& u) { if (c == 1 && u[I_] && !u[W_]) camadas++; }, [&](int k, bool desce) { if (k == I_ && desce) avisos++; });
+    g.emTeste = true;
+    Mapeamento m = com({ 0 });
+    m.macros = { { 1, L"ab", { { acao::DESCE, 0x1E }, { acao::ESPERA, 30 }, { acao::SOBE, 0x1E } }, acao::VEZES, 3 } };
+    m.perfis[0].camadas[0][A_][0] = { acao::TEXTO, 0, 0, false, L"Oi" };
+    m.perfis[0].camadas[0][B_][0] = { acao::MACRO, 1 };
+    g.mudar(m);
+    Sleep(200);
+    certo("o Windows aceitou o gancho", g.instalado());
+    if (!g.instalado()) { std::fclose(arq); return falhas; }  // sem ele, as teclas de teste iriam para o programa aberto
+    const auto mandar = [&](int k, bool desce) {
+        INPUT i = entradaDe(VARREDURAS[k], desce);
+        i.ki.dwExtraInfo = Gancho::TESTE;
+        SendInput(1, &i, sizeof i);
+        Sleep(15);
+    };
+    const auto recebido = [&](int espera) { Sleep(espera); std::string s; for (int c : g.chegaram) { char b[16]; sprintf_s(b, "%c%X ", c < 0 ? '-' : '+', std::abs(c)); s += b; } g.chegaram.clear(); if (!s.empty()) s.pop_back(); return s; };
+    mandar(CAPS_T, true); mandar(I_, true); mandar(I_, false); mandar(CAPS_T, false);
+    igual("Windows: Caps + I vira seta", recebido(60), "+148 -148");
+    certo("Windows: a camada avisa as luzes", camadas == 1);
+    certo("Windows: a tecla trocada ainda acende a reacao", avisos == 1);
+    mandar(CAPS_T, true); mandar(CAPS_T, false);
+    igual("Windows: toque em Caps", recebido(80), "+3A -3A");
+    mandar(A_, true); mandar(A_, false);
+    igual("Windows: texto", recebido(120), "+4F -4F +69 -69");
+    mandar(B_, true); mandar(B_, false);
+    igual("Windows: macro tres vezes", recebido(500), "+1E -1E +1E -1E +1E -1E");
+    m.macros[0].modo = acao::LIGA_DESLIGA;
+    g.mudar(m);
+    Sleep(30);
+    mandar(B_, true); mandar(B_, false); Sleep(150); mandar(B_, true); mandar(B_, false); Sleep(80);
+    { const std::string x = recebido(0); certo("Windows: macro que liga e desliga para e solta a tecla", !g.executor.tocando() && std::count(x.begin(), x.end(), '+') >= 2 && std::count(x.begin(), x.end(), '+') == std::count(x.begin(), x.end(), '-')); }
+    certo("Windows: parada mesmo", recebido(150).empty());
+    g.gravar(true); Sleep(50);
+    mandar(CAPS_T, true); mandar(A_, true); mandar(A_, false); mandar(CAPS_T, false);
+    g.gravar(false); Sleep(50);
+    { std::string x; for (const Passo& p : g.gravados()) if (p.tipo != acao::ESPERA) { char b[16]; sprintf_s(b, "%c%X ", p.tipo == acao::DESCE ? '+' : '-', p.valor); x += b; } igual("Windows: gravar uma macro", x, "+3A +1E -1E -3A "); }
+    recebido(50);
+    for (int i = 0; i < 5; i++) { mandar(0, true); mandar(0, false); }
+    Sleep(80);
+    certo("Windows: Esc cinco vezes desliga", g.panico() && !g.instalado());
+    if (g.instalado()) { m.ligado = false; g.mudar(m); Sleep(100); }
+    certo("Windows: desligar solta o gancho", !g.instalado());
+    std::fprintf(arq, "total: %d conferencias, %d falhas\n", feitos, falhas);
+    std::fclose(arq);
+    return falhas;
+}

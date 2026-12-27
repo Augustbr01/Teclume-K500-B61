@@ -1,5 +1,6 @@
 // O que aparece na janela: teclado ao vivo, modos, reação, desenho, programas e ajustes.
 #pragma once
+#include "mapeador/gancho.h"
 #include "motor.h"
 #include "tela/controles.h"
 #include <memory>
@@ -11,14 +12,19 @@ void surpreender(Ajustes& a);
 
 class Paginas {
 public:
-    enum { MODOS_, REACAO, POR_TECLA, DESENHAR, PROGRAMAS, AJUSTES, N_PAGINAS };
-    Paginas(Motor& m, bool guardar) : ui_(p_), motor_(m), guardar_(guardar) {}
+    enum { MODOS_, REACAO, POR_TECLA, TECLAS_MACROS, DESENHAR, PROGRAMAS, AJUSTES, N_PAGINAS };
+    Paginas(Motor& m, Gancho& g, bool guardar) : ui_(p_), motor_(m), gancho_(g), guardar_(guardar) {}
     bool iniciar();
     void desenhar(ID2D1RenderTarget* rt, float largura, float altura, const Entrada& e, float dt);
     void soltar() { p_.soltar(); saidas_.ligar(false); }
     void guardarJa();
     bool mao() const { return ui_.mao(); }
     ID2D1Factory* fabrica() const { return p_.fabrica(); }
+    void ligarTeclas(bool sim);
+    bool teclasLigadas() const { return mapa_.ligado; }
+    bool pediuArquivo() { return std::exchange(procurar_, false); }
+    void pararGravacao();
+    void arquivo(const std::wstring& caminho);
     int pagina = MODOS_;
 
 private:
@@ -30,6 +36,14 @@ private:
     void escolhas(Caixa c);
     void reacao(Caixa c);
     void porTecla(Caixa c);
+    std::array<Caixa, N_TECLAS> lugares(Caixa c, float& escala) const;
+    void teclasMacros(Caixa c);
+    void tecladoMapa(Caixa c);
+    void editarTecla(Caixa c);
+    void parametros(Caixa c, Acao& a);
+    void verProntas(Caixa c);
+    void verMacros(Caixa c);
+    void verPerfis(Caixa c);
     void desenho(Caixa c);
     void somDeOnde(Caixa c);
     void programas(Caixa c);
@@ -41,6 +55,12 @@ private:
     Pincel p_;
     Controles ui_;
     Motor& motor_;
+    Gancho& gancho_;
+    Mapeamento mapa_;
+    std::vector<Mapeamento> desfazer_;
+    int vista_ = 0, camadaVista_ = 0, teclaVista_ = -1, gesto_ = 0, perfil_ = 0, macro_ = 0, passo_ = -1, grupo_ = 0;
+    float rolagem_ = 0, semMudarMapa_ = -1;
+    bool procurar_ = false;
     const bool guardar_;
     Ajustes a_;
     Retrato r_;

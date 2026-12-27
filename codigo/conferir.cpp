@@ -192,7 +192,8 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
     escolherModo(a, std::clamp(modo, 0, N_MODOS - 1));
     Motor m(a, false);
-    Paginas p(m, false);
+    Gancho g(false, nullptr, nullptr);
+    Paginas p(m, g, false);
     if (!p.iniciar()) return 1;
     p.pagina = pagina;
     m.comecar();
