@@ -63,16 +63,18 @@ void Gancho::laco() {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     SetEvent(pronto_);
     for (bool vivo = true; vivo;) {
-        const double p = mapa_.proximo();
+        const double p = quer_ ? std::min(mapa_.proximo(), renova_) : mapa_.proximo();
         const DWORD ms = p > 1e300 ? INFINITE : static_cast<DWORD>(std::clamp(std::ceil(p - agora()), 0., 1000.));
         MsgWaitForMultipleObjectsEx(0, nullptr, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             if (m.message == WM_QUIT) { vivo = false; break; }
             if (m.message == ATUALIZAR) atualizar();
             else if (m.message == SOLTAR) { mapa_.soltarTudo(); executor.parar(); despachar(); }
+            else if (m.message == PERDER && gancho_) UnhookWindowsHookEx(gancho_);
         }
         mapa_.passar(agora());
         despachar();
+        renovar(agora());
     }
     mapa_.soltarTudo();
     despachar();
@@ -91,14 +93,28 @@ void Gancho::atualizar() {
     mapa_.usar(m, perfil);
     if (gravando_) mapa_.soltarTudo();
     if (!m->ligado || outroDono) executor.parar();
-    const bool quer = instalar_ && (m->ligado || gravando_);
-    // Refeito a cada troca de programa: o Windows pode soltar o gancho sem avisar se o PC engasgar.
-    const HHOOK antigo = gancho_;
-    gancho_ = quer ? SetWindowsHookExW(WH_KEYBOARD_LL, aoTeclar, GetModuleHandleW(nullptr), 0) : nullptr;
-    if (antigo) UnhookWindowsHookEx(antigo);
-    instalado_ = gancho_ != nullptr;
+    quer_ = instalar_ && (m->ligado || gravando_);
+    instalar();
     camada_ = -1;  // as teclas acesas dependem do programa: refaz
     despachar();
+}
+
+void Gancho::instalar() {
+    const HHOOK antigo = gancho_;
+    gancho_ = quer_ ? SetWindowsHookExW(WH_KEYBOARD_LL, aoTeclar, GetModuleHandleW(nullptr), 0) : nullptr;
+    if (antigo) UnhookWindowsHookEx(antigo);
+    instalado_ = gancho_ != nullptr;
+    refeito_ = agora();
+    renova_ = refeito_ + RENOVA;
+}
+
+// Durante um jogo as trocas podiam parar por dois motivos, os dois sem aviso: o Windows solta o gancho se o PC engasgar,
+// e um gancho posto depois (o do próprio jogo, por exemplo) fica na frente e pode segurar as teclas. Refazer resolve os dois.
+void Gancho::renovar(double t) {
+    if (!quer_ || t < renova_) return;
+    // Espera soltarem as teclas, mas não para sempre: sem o gancho, o aviso de que soltaram também se perde.
+    if (!mapa_.parado() && t - refeito_ < 3 * RENOVA) renova_ = t + 100;
+    else instalar();
 }
 
 LRESULT CALLBACK Gancho::aoTeclar(int n, WPARAM w, LPARAM l) {

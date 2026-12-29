@@ -28,13 +28,17 @@ public:
     static constexpr ULONG_PTR TESTE = 0x4C555A33;
     std::atomic<bool> emTeste{ false };
     std::vector<int> chegaram;  // código, negativo quando sobe
+    void perder() { PostThreadMessageW(id_, PERDER, 0, 0); }  // como quando o Windows solta o gancho sem avisar
+    static constexpr double RENOVA = 2000;                    // ms
 
 private:
-    static constexpr UINT ATUALIZAR = WM_APP, SOLTAR = WM_APP + 1;
+    static constexpr UINT ATUALIZAR = WM_APP, SOLTAR = WM_APP + 1, PERDER = WM_APP + 2;
     static LRESULT CALLBACK aoTeclar(int n, WPARAM w, LPARAM l);
     bool tratar(const KBDLLHOOKSTRUCT& e, bool desce);
     void laco();
     void atualizar();
+    void instalar();
+    void renovar(double t);
     void despachar();
 
     const bool instalar_;
@@ -51,6 +55,8 @@ private:
     bool travada_ = false;
     Mapa mapa_;
     HHOOK gancho_ = nullptr;
+    bool quer_ = false;
+    double refeito_ = 0, renova_ = 0;
     DWORD id_ = 0;
     HANDLE pronto_ = nullptr;
     std::thread thread_;

@@ -218,6 +218,46 @@ int conferirTeclas(const wchar_t* relatorio) {
     g.gravar(false); Sleep(50);
     { std::string x; for (const Passo& p : g.gravados()) if (p.tipo != acao::ESPERA) { char b[16]; sprintf_s(b, "%c%X ", p.tipo == acao::DESCE ? '+' : '-', p.valor); x += b; } igual("Windows: gravar uma macro", x, "+3A +1E -1E -3A "); }
     recebido(50);
+    // Como dentro de um jogo: o gancho some, ou outro passa na frente e segura as teclas.
+    const auto capsI = [&] { recebido(0); mandar(CAPS_T, true); mandar(I_, true); mandar(I_, false); mandar(CAPS_T, false); return recebido(60); };
+    const auto renovar = [] { Sleep(static_cast<DWORD>(Gancho::RENOVA) + 300); };
+    igual("Windows: antes de perder o gancho", capsI(), "+148 -148");
+    {
+        static std::atomic<int> seguradas;
+        seguradas = 0;
+        const auto segura = [](int n, WPARAM w, LPARAM l) -> LRESULT {
+            if (n == HC_ACTION && reinterpret_cast<const KBDLLHOOKSTRUCT*>(l)->dwExtraInfo == Gancho::TESTE) { seguradas++; return 1; }
+            return CallNextHookEx(nullptr, n, w, l);
+        };
+        std::atomic<DWORD> id{ 0 };
+        std::thread jogo([&] {
+            const HHOOK h = SetWindowsHookExW(WH_KEYBOARD_LL, segura, GetModuleHandleW(nullptr), 0);
+            MSG w;
+            PeekMessageW(&w, nullptr, 0, 0, PM_NOREMOVE);
+            id = GetCurrentThreadId();
+            while (GetMessageW(&w, nullptr, 0, 0) > 0) {}
+            UnhookWindowsHookEx(h);
+        });
+        while (!id) Sleep(1);
+        certo("Windows: outro gancho na frente segura as teclas", capsI().empty() && seguradas == 4);
+        renovar();
+        igual("Windows: refeito, volta a valer com o outro ainda la", capsI(), "+148 -148");
+        PostThreadMessageW(id, WM_QUIT, 0, 0);
+        jogo.join();
+    }
+    // Com uma tecla apertada quando o gancho some, o aviso de soltar nunca chega: precisa voltar mesmo assim.
+    mandar(CAPS_T, true);
+    g.perder();
+    Sleep(50);
+    renovar(); renovar(); renovar();
+    mandar(CAPS_T, false);
+    igual("Windows: gancho perdido volta sozinho", capsI(), "+148 -148");
+    mandar(CAPS_T, true);
+    Sleep(static_cast<DWORD>(Gancho::RENOVA) + 500);  // segurando por muito tempo, a combinação continua
+    recebido(0); mandar(I_, true); mandar(I_, false);
+    igual("Windows: segurar por muito tempo continua valendo", recebido(60), "+148 -148");
+    mandar(CAPS_T, false);
+    recebido(50);
     for (int i = 0; i < 5; i++) { mandar(0, true); mandar(0, false); }
     Sleep(80);
     certo("Windows: Esc cinco vezes desliga", g.panico() && !g.instalado());

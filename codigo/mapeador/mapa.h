@@ -23,6 +23,7 @@ public:
     bool travada() const { return seguras_.empty() && travada_; }
     int perfil() const { return static_cast<int>(perfil_); }
     bool troca(int tecla) const;
+    bool parado() const;                           // nenhum dedo nas teclas e nada por decidir
     bool usada(int camada, int tecla, bool& acender) const;  // para iluminar a camada
     std::vector<Saida> saidas;
 

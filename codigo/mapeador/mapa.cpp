@@ -1,5 +1,6 @@
 #include "mapeador/mapa.h"
 #include "entrada/digitacao.h"
+#include <algorithm>
 
 namespace {
 constexpr double TOQUE = 25, TURBO = 55;         // ms
@@ -25,6 +26,7 @@ int Mapa::camada() const {
     return seguras_.empty() ? travada_ : seguras_.back();
 }
 bool Mapa::troca(int k) const { return f_[k].baixo ? f_[k].estado != PASSA : configurada(gestos(k)); }
+bool Mapa::parado() const { return std::all_of(f_.begin(), f_.end(), [](const Fisica& f) { return !f.baixo && f.estado == LIVRE; }); }
 bool Mapa::usada(int c, int k, bool& acender) const {
     if (!m_ || perfil_ >= m_->perfis.size()) return false;
     acender = m_->acender;
