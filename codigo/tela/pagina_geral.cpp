@@ -130,6 +130,24 @@ std::wstring Paginas::nomeMicrofone() const {
     return a_.microfone.empty() ? L"Padrão do Windows" : L"Escolhido, mas desligado";
 }
 
+// Abre sozinho na primeira vez em uma página de teclas; depois, pelo botão "Jogos online" no alto delas.
+void Paginas::avisoJogos(Caixa c) {
+    const float x = c.x + 24, w = c.w - 48;
+    p_.icone(0xE7BA, { x, c.y + 18, 24, 28 }, 19, 0xFFB13D);
+    p_.texto(L"Cuidado com banimentos em jogos", { x + 34, c.y + 18, w - 64, 28 }, 18, TEXTO, 700);
+    p_.texto(L"Alguns jogos online proíbem macros, repetição rápida e até troca de teclas. O anti-cheat pode perceber o Teclume, e você pode ser expulso da partida ou perder a conta.",
+             { x, c.y + 58, w, 62 }, 13.5f, 0xBFC4D0, 400, Lado::Esquerda, true);
+    const Caixa risco{ x, c.y + 130, w, 66 };
+    p_.caixa(risco, 0xFFB13D, 10, .1f);
+    p_.texto(L"Mais risco: macros e repetição rápida.", { risco.x + 16, risco.y + 10, w - 32, 22 }, 13.5f, 0xFFD9A0, 600);
+    p_.texto(L"Menos risco, mas não zero: trocar uma tecla por outra.", { risco.x + 16, risco.y + 34, w - 32, 22 }, 13.5f, 0xE6DCC8);
+    p_.texto(L"Confira as regras do jogo antes. Em “Por programa” dá para desligar as trocas só nele. Para não arriscar, saia do Teclume antes de jogar.",
+             { x, c.y + 210, w, 62 }, 13.5f, 0xBFC4D0, 400, Lado::Esquerda, true);
+    const float bw = (w - 10) / 2, by = c.y + c.h - 66;
+    if (ui_.botao(nome(L"entendi"), { x, by, bw, 42 }, L"Entendi", true)) janelinha_ = 0;
+    if (ui_.botao(nome(L"irProgramas"), { x + bw + 10, by, bw, 42 }, L"Abrir “Por programa”")) { pagina = PROGRAMAS; janelinha_ = 0; }
+}
+
 // O teclado não diz o modelo ao Windows. Sem um "sim" aqui, nenhuma cor é enviada.
 void Paginas::qualTeclado(Caixa c) {
     const float x = c.x + 24, w = c.w - 48;

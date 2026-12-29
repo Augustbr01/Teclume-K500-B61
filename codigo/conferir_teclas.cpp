@@ -118,6 +118,14 @@ int conferirTeclas(const wchar_t* relatorio) {
       v.camada(2, true, 92000); certo("cola: de volta, so o aviso", v.agora(92000) == Vez::AVISO);
       v.camada(0, false, 93000); v.camada(2, true, 94000); certo("cola: ligada de novo, mostra outra vez", v.agora(94000) == Vez::TECLADO); }
 
+    { Toques q; q.tecla(I_, true, 1000);
+      certo("ao vivo: aparece no primeiro quadro", q.mudou(1000) && q.forca(I_) > .4f && q.forca(J_) == 0);
+      certo("ao vivo: desce ate o fim e para", q.mudou(1100) && q.forca(I_) == 1 && !q.mexendo() && !q.mudou(5000));
+      q.tecla(I_, false, 6000); certo("ao vivo: volta aos poucos", q.mexendo() && q.mudou(6085) && q.forca(I_) > .3f && q.forca(I_) < .7f && q.mudou(6300) && q.forca(I_) == 0 && !q.mexendo());
+      q.tecla(I_, true, 7000); q.tecla(I_, false, 7003); q.mudou(7050); certo("ao vivo: um toque rapido tambem aparece inteiro", q.forca(I_) == 1);
+      q.tecla(I_, true, 8000); q.mudou(8100); q.tecla(I_, false, 8101); q.tecla(I_, true, 8110); certo("ao vivo: dois toques seguidos sao dois", q.forca(I_) < .5f);
+      std::array<bool, N_TECLAS> a{}; a[CAPS_T] = true; q.comecar(a, true, 9000); certo("ao vivo: a combinacao comeca so com quem esta apertado", q.forca(CAPS_T) == 1 && q.forca(I_) == 0); }
+
     // Trocar de perfil com teclas apertadas: nada fica preso, e a tecla que pediu a troca não pede de novo por continuar apertada.
     { Mapeamento um = com({ 0 }), dois = base;
       um.dono = 1; dois.dono = 2;
@@ -177,7 +185,10 @@ int conferirTeclas(const wchar_t* relatorio) {
     // Pelo Windows de verdade, com teclas marcadas que ninguém mais recebe.
     std::atomic<int> camadas{ 0 };
     std::atomic<int> avisos{ 0 };
-    Gancho g(true, nullptr, [&](const CamadaAtiva& a) { if (a.camada == 1 && a.acender && !a.travada && a.usadas[I_] && !a.usadas[W_]) camadas++; }, [&](int k, bool desce) { if (k == I_ && desce) avisos++; });
+    std::mutex travaVivo;
+    std::string vivo;
+    Gancho g(true, nullptr, [&](const CamadaAtiva& a) { if (a.camada == 1 && a.acender && !a.travada && a.usadas[I_] && !a.usadas[W_]) camadas++; }, [&](int k, bool desce) { if (k == I_ && desce) avisos++; },
+             [&](int k, bool desce) { std::scoped_lock t(travaVivo); vivo += (desce ? "+" : "-") + std::to_string(k) + " "; });
     g.emTeste = true;
     Mapeamento m = com({ 0 });
     m.macros = { { 1, L"ab", { { acao::DESCE, 0x1E }, { acao::ESPERA, 30 }, { acao::SOBE, 0x1E } }, acao::VEZES, 3 } };
@@ -187,17 +198,41 @@ int conferirTeclas(const wchar_t* relatorio) {
     Sleep(200);
     certo("o Windows aceitou o gancho", g.instalado());
     if (!g.instalado()) { std::fclose(arq); return falhas; }  // sem ele, as teclas de teste iriam para o programa aberto
+    int mandadas = 0, recusadas = 0, perdidas = 0;
+    std::map<std::string, int> onde;  // com quem na frente as teclas de teste não chegaram
     const auto mandar = [&](int k, bool desce) {
+        const int antes = g.vistas;
         INPUT i = entradaDe(VARREDURAS[k], desce);
         i.ki.dwExtraInfo = Gancho::TESTE;
-        SendInput(1, &i, sizeof i);
+        mandadas++;
+        const bool foi = SendInput(1, &i, sizeof i) == 1;
         Sleep(15);
+        if (foi && g.vistas > antes) return;
+        (foi ? perdidas : recusadas)++;
+        DWORD dono = 0;
+        wchar_t nome[MAX_PATH] = L"?";
+        DWORD n = MAX_PATH;
+        GetWindowThreadProcessId(GetForegroundWindow(), &dono);
+        if (const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, dono)) { QueryFullProcessImageNameW(p, 0, nome, &n); CloseHandle(p); }
+        const std::wstring curto = std::wstring(nome).substr(std::wstring(nome).find_last_of(L'\\') + 1);
+        std::string quem;
+        for (wchar_t c : curto) quem += c < 128 ? static_cast<char>(c) : '?';
+        onde[quem]++;
     };
     const auto recebido = [&](int espera) { Sleep(espera); std::string s; for (int c : g.chegaram) { char b[16]; sprintf_s(b, "%c%X ", c < 0 ? '-' : '+', std::abs(c)); s += b; } g.chegaram.clear(); if (!s.empty()) s.pop_back(); return s; };
     mandar(CAPS_T, true); mandar(I_, true); mandar(I_, false); mandar(CAPS_T, false);
     igual("Windows: Caps + I vira seta", recebido(60), "+148 -148");
     certo("Windows: a camada avisa as luzes", camadas == 1);
     certo("Windows: a tecla trocada ainda acende a reacao", avisos == 1);
+    const auto aoVivo = [&] { std::scoped_lock t(travaVivo); return std::exchange(vivo, {}); };
+    igual("Windows: ao vivo, a tecla da combinacao", aoVivo(), "+22 -22 ");
+    mandar(W_, true); mandar(W_, false); recebido(30);
+    certo("Windows: ao vivo, nada fora de uma combinacao", aoVivo().empty());
+    mandar(CAPS_T, true); Sleep(260); mandar(W_, true); mandar(W_, true);
+    { const auto a = g.apertadas(); certo("Windows: ao vivo, quem esta apertado agora", a[CAPS_T] && a[W_] && std::count(a.begin(), a.end(), true) == 2); }
+    mandar(W_, false); mandar(CAPS_T, false); recebido(60);
+    igual("Windows: ao vivo, tambem as que nao mudam, uma vez so", aoVivo(), "+16 -16 ");
+    { const auto a = g.apertadas(); certo("Windows: ao vivo, tudo solto no fim", std::none_of(a.begin(), a.end(), [](bool x) { return x; })); }
     mandar(CAPS_T, true); mandar(CAPS_T, false);
     igual("Windows: toque em Caps", recebido(80), "+3A -3A");
     mandar(A_, true); mandar(A_, false);
@@ -263,6 +298,8 @@ int conferirTeclas(const wchar_t* relatorio) {
     certo("Windows: Esc cinco vezes desliga", g.panico() && !g.instalado());
     if (g.instalado()) { m.ligado = false; g.mudar(m); Sleep(100); }
     certo("Windows: desligar solta o gancho", !g.instalado());
+    std::fprintf(arq, "teclas de teste: %d mandadas, %d recusadas pelo Windows, %d nao vistas (5 sao de proposito)\n", mandadas, recusadas, perdidas);
+    for (const auto& [quem, n] : onde) std::fprintf(arq, "   %d com %s na frente\n", n, quem.c_str());
     // A cola de verdade: aparece, não tira ninguém da frente, deixa o clique passar e some.
     {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -285,6 +322,29 @@ int conferirTeclas(const wchar_t* relatorio) {
         certo("cola: nao tira a janela da frente", GetForegroundWindow() != cola.janela() && daFrente() != GetCurrentProcessId());
         certo("cola: marcada para nunca ir para a frente", (GetWindowLongPtrW(cola.janela(), GWL_EXSTYLE) & (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) == (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT));
         if (GetForegroundWindow() != frente) std::fprintf(arq, "aviso: a janela da frente mudou por fora (processo %lu, este e %lu)\n", daFrente(), GetCurrentProcessId());
+        {   // Uma tecla apertada: a imagem muda na hora, no mesmo lugar, e o quadro sai rápido.
+            const auto pontos = [&] { HDC de = GetDC(cola.janela()); const HDC para = CreateCompatibleDC(de); const HBITMAP b = CreateCompatibleBitmap(de, r.right - r.left, r.bottom - r.top); const HGDIOBJ era = SelectObject(para, b); PrintWindow(cola.janela(), para, 2);
+                uint64_t soma = 0; for (int y = 60; y < r.bottom - r.top; y += 5) for (int x = 10; x < r.right - r.left; x += 5) { const COLORREF q = GetPixel(para, x, y); soma += GetRValue(q) + GetGValue(q) + GetBValue(q); }
+                SelectObject(para, era); DeleteObject(b); DeleteDC(para); ReleaseDC(cola.janela(), de); return soma; };
+            const uint64_t solta = pontos();
+            cola.tecla(I_, true); andar(120);
+            const uint64_t apertada = pontos();
+            cola.tecla(I_, false); andar(400);
+            const uint64_t voltou = pontos();
+            std::fprintf(arq, "cola ao vivo: claridade solta %llu, apertada %llu, de volta %llu\n", solta, apertada, voltou);
+            certo("cola: a tecla apertada acende e volta", apertada > solta && voltou == solta);
+            LARGE_INTEGER f, x, y;
+            QueryPerformanceFrequency(&f);
+            for (int quantas : { 1, 2, 8 }) {
+                double pior = 0, total = 0;
+                for (int n = 0; n < 60; n++) { QueryPerformanceCounter(&x); cola.tecla(16 + n % quantas, n / quantas % 2 == 0); QueryPerformanceCounter(&y); const double ms = 1000. * (y.QuadPart - x.QuadPart) / f.QuadPart; total += ms; pior = std::max(pior, ms); Sleep(4); }
+                std::fprintf(arq, "cola ao vivo, %d teclas se mexendo: %.2f ms por quadro, %.2f no pior\n", quantas, total / 60, pior);
+                andar(300);
+            }
+            RECT q{};
+            GetWindowRect(cola.janela(), &q);
+            certo("cola: nao sai do lugar com as teclas", EqualRect(&q, &r));
+        }
         cola.camada(c, 0, 0, false); andar(250); certo("cola: sumiu", !cola.visivel());
         cola.camada(c, 0, 2, true); andar(2400);
         RECT q{};

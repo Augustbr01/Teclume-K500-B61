@@ -30,7 +30,7 @@ Lights and keys for the **Machenike K500-B61** keyboard. A free Windows app that
 - Different actions for a tap, a hold or two taps
 - Shortcuts, saved texts, macros, opening sites and programs
 - Volume of a single program and a microphone button
-- An on-screen guide that shows what each key does while a combo is active
+- An on-screen guide that shows what each key does while a combo is active and lights up, live, the ones you press
 
 **Profiles**
 - Up to 8 profiles, each with its own effect, per-key lights, remapped keys and macros
@@ -62,7 +62,7 @@ Key remapping starts turned off. Closing the window leaves the app next to the c
 - **Emergency:** press Esc five times in a row and all key remapping turns off.
 - **The FN key cannot be changed**, because the keyboard does not tell Windows when it is pressed.
 - **Effect without sound:** in **Effects**, open **No sound** and pick one. The button with the waiting time sets what counts as sound: one output, only the Spotify app or any program. If it never switches with "One output", another program may be playing there; use "Only Spotify".
-- **Online games:** macros and key remapping may be forbidden. Check the rules first.
+- **Online games: risk of a ban.** Some forbid macros, rapid repeat and even key remapping, and the anti-cheat may notice the app. Check the rules first. In **Per program** you can turn remapping off for a single game; to take no risk, quit Teclume before you play.
 - **Microphone:** the button mutes the microphone in Windows, for every program. In "Push to talk" mode, it stays muted after you close the app.
 - **Saved texts** are kept unprotected in `teclas.txt` and `perfis.txt`. Do not put passwords in them.
 

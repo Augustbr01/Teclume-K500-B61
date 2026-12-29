@@ -14,7 +14,7 @@
 #include <chrono>
 
 namespace {
-constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6, COMBINACAO = WM_APP + 7;
+constexpr UINT AVISO_ICONE = WM_APP + 1, MOSTRAR = WM_APP + 2, ENCERRAR = WM_APP + 3, COMANDO_LUZ = WM_APP + 4, PROCURAR = WM_APP + 5, TROCADA = WM_APP + 6, COMBINACAO = WM_APP + 7, AO_VIVO = WM_APP + 8;
 constexpr UINT_PTR RELOGIO = 1, QUADRO = 2;
 enum Item : UINT { ABRIR = 1, LIGAR, SURPRESA, SAIR, FOCO, TECLAS_, MICROFONE_, BRILHO_ = 100, MODO_ = 300, PERFIL_ = 500 };
 enum Atalho { A_LIGAR = 1, A_MODO, A_PALETA, A_SURPRESA, A_TECLAS, A_PERFIL };  // A_PERFIL + i: o perfil dessa posição
@@ -226,7 +226,8 @@ LRESULT CALLBACK mensagens(HWND j, UINT m, WPARAM w, LPARAM l) {
             }
         } else entrada.texto += static_cast<wchar_t>(w);
         return 0;
-    case COMBINACAO: if (cola) cola->camada(paginas->mapa(), static_cast<int>(w >> 8), static_cast<int>(w & 255), l != 0); return 0;
+    case COMBINACAO: if (cola) cola->camada(paginas->mapa(), static_cast<int>(w >> 8), static_cast<int>(w & 255), l != 0, gancho->apertadas()); return 0;
+    case AO_VIVO: if (cola && paginas->mapa().cola) cola->tecla(static_cast<int>(w), l != 0); return 0;
     case COMANDO_LUZ: comandoLuz(static_cast<int>(w)); return 0;
     case PROCURAR: {
         wchar_t caminho[1024]{};
@@ -308,7 +309,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             motor->realce(c.acender ? c.camada : 0, c.usadas);
             if (HWND j = janela) PostMessageW(j, COMBINACAO, static_cast<WPARAM>(c.camada | c.perfil << 8), c.travada);
         },
-        [](int tecla, bool desceu) { if (HWND j = janela) PostMessageW(j, TROCADA, static_cast<WPARAM>(tecla), desceu); });
+        [](int tecla, bool desceu) { if (HWND j = janela) PostMessageW(j, TROCADA, static_cast<WPARAM>(tecla), desceu); },
+        [](int tecla, bool desceu) { if (HWND j = janela) PostMessageW(j, AO_VIVO, static_cast<WPARAM>(tecla), desceu); });
     gancho->executor.microfone(motor->ajustes().microfone);
     gancho->executor.aoMudarVolume([](float v) { motor->nivel(v); });
     paginas = std::make_unique<Paginas>(*motor, *gancho, true);

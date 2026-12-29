@@ -537,6 +537,20 @@ const std::vector<Frase>& frases() {
         { L"Escolha o mesmo que o Discord ou o jogo usa.", L"Choose the same one Discord or your game uses.", L"Elige el mismo que usa Discord o el juego." },
         { L"em uso", L"in use", L"en uso" },
 
+        // Aviso dos jogos
+        { L"Jogos online", L"Online games", L"Juegos en línea" },
+        { L"Cuidado com banimentos em jogos", L"Watch out for game bans", L"Cuidado con los baneos en juegos" },
+        { L"Alguns jogos online proíbem macros, repetição rápida e até troca de teclas. O anti-cheat pode perceber o Teclume, e você pode ser expulso da partida ou perder a conta.",
+          L"Some online games forbid macros, rapid repeat and even key remapping. The anti-cheat may notice Teclume, and you could be kicked from the match or lose your account.",
+          L"Algunos juegos en línea prohíben las macros, la repetición rápida y hasta cambiar teclas. El anti-cheat puede detectar Teclume, y podrían expulsarte de la partida o podrías perder la cuenta." },
+        { L"Mais risco: macros e repetição rápida.", L"Higher risk: macros and rapid repeat.", L"Más riesgo: macros y repetición rápida." },
+        { L"Menos risco, mas não zero: trocar uma tecla por outra.", L"Lower risk, but not zero: swapping one key for another.", L"Menos riesgo, pero no cero: cambiar una tecla por otra." },
+        { L"Confira as regras do jogo antes. Em “Por programa” dá para desligar as trocas só nele. Para não arriscar, saia do Teclume antes de jogar.",
+          L"Check the game's rules first. In “Per program” you can turn remapping off just for that game. To take no risk, quit Teclume before you play.",
+          L"Revisa antes las reglas del juego. En “Por programa” puedes desactivar los cambios solo en él. Para no arriesgarte, sal de Teclume antes de jugar." },
+        { L"Entendi", L"Got it", L"Entendido" },
+        { L"Abrir “Por programa”", L"Open “Per program”", L"Abrir “Por programa”" },
+
         // Pergunta do modelo
         { L"O seu teclado é o Machenike K500-B61?", L"Is your keyboard a Machenike K500-B61?", L"¿Tu teclado es el Machenike K500-B61?" },
         { L"O teclado não informa o modelo ao programa. Confira na caixa ou na etiqueta embaixo dele.", L"The keyboard doesn't tell the app its model. Check the box or the label underneath it.", L"El teclado no informa su modelo al programa. Míralo en la caja o en la etiqueta de abajo." },

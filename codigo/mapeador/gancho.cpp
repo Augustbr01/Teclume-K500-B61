@@ -20,8 +20,8 @@ int teclaDe(int codigo) {
 }
 }
 
-Gancho::Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada)
-    : executor(std::move(luzes)), instalar_(instalar), aoMudarCamada_(std::move(camada)), trocada_(std::move(trocada)), m_(std::make_shared<Mapeamento>()) {
+Gancho::Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada, std::function<void(int, bool)> aoVivo)
+    : executor(std::move(luzes)), instalar_(instalar), aoMudarCamada_(std::move(camada)), trocada_(std::move(trocada)), aoVivo_(std::move(aoVivo)), m_(std::make_shared<Mapeamento>()) {
     eu_ = this;
     pronto_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     thread_ = std::thread([this] { laco(); });
@@ -69,7 +69,7 @@ void Gancho::laco() {
         while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
             if (m.message == WM_QUIT) { vivo = false; break; }
             if (m.message == ATUALIZAR) atualizar();
-            else if (m.message == SOLTAR) { mapa_.soltarTudo(); executor.parar(); despachar(); }
+            else if (m.message == SOLTAR) { mapa_.soltarTudo(); executor.parar(); despachar(); for (auto& a : apertadas_) a = false; }
             else if (m.message == PERDER && gancho_) UnhookWindowsHookEx(gancho_);
         }
         mapa_.passar(agora());
@@ -101,6 +101,7 @@ void Gancho::atualizar() {
 
 void Gancho::instalar() {
     const HHOOK antigo = gancho_;
+    if (!antigo) for (auto& a : apertadas_) a = false;  // estava desligado: não viu quem soltou
     gancho_ = quer_ ? SetWindowsHookExW(WH_KEYBOARD_LL, aoTeclar, GetModuleHandleW(nullptr), 0) : nullptr;
     if (antigo) UnhookWindowsHookEx(antigo);
     instalado_ = gancho_ != nullptr;
@@ -127,7 +128,10 @@ bool Gancho::tratar(const KBDLLHOOKSTRUCT& e, bool desce) {
     if (codigo == 0x136) codigo = 0x36;  // o Shift direito vem marcado como estendido
     if (emTeste && e.dwExtraInfo == MARCA_ENVIO) { chegaram.push_back(desce ? codigo : -codigo); return true; }
     if (emTeste ? e.dwExtraInfo != TESTE : (e.flags & LLKHF_INJECTED) != 0) return false;  // só teclas de verdade
+    if (emTeste) vistas++;
 
+    const int k = teclaDe(codigo);
+    const bool mudou = k >= 0 && e.scanCode != CTRL_FALSO && apertadas_[k].exchange(desce) != desce;
     if (gravando_) {
         std::scoped_lock t(trava_);
         const auto i = std::find(gravadasEmbaixo_.begin(), gravadasEmbaixo_.end(), codigo);
@@ -140,10 +144,10 @@ bool Gancho::tratar(const KBDLLHOOKSTRUCT& e, bool desce) {
         return emTeste;
     }
     if (e.scanCode == CTRL_FALSO) return mapa_.troca(ALT_DIREITO);
-    const int k = teclaDe(codigo);
     const bool engole = k >= 0 && mapa_.evento(k, desce, agora());
     if (engole && trocada_) trocada_(k, desce);
     despachar();
+    if (mudou && camada_ && aoVivo_) aoVivo_(k, desce);  // depois: esta tecla pode ter ligado a combinação
     return engole || emTeste;  // em teste, nada segue para os outros programas
 }
 

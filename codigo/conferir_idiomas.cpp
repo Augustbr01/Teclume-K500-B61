@@ -110,10 +110,12 @@ int conferirIdiomas(const wchar_t* relatorio, int tamanho) {
     mais("perfis, sem gravar", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::PERFIS; porExemplos(p, 2); a = p.motor_.ajustes(); p.naoGravou_ = true; });
     for (int j = 6; j <= 8; j++) for (int n : { 3, 8 }) mais("janelinha " + std::to_string(j) + "/" + std::to_string(n), [=](Paginas& p, Ajustes& a) { p.pagina = Paginas::EFEITOS; porExemplos(p, n); if (n == 8) p.usarPerfil(8); a = p.motor_.ajustes(); p.janelinha_ = j; });
     for (int q : { 0, 1, 8, 99 }) tecla("funcao de perfil " + std::to_string(q), 0, 33, 0, [=](Paginas& p) { p.conjuntos_.lista.clear(); const Mapeamento m = p.mapa_; porExemplos(p, 8); p.mapa_ = m; p.mapa_.perfis[0].camadas[0][33][0] = { acao::PERFIL, q }; });
+    for (int q : { Paginas::MUDAR, Paginas::PRONTOS, Paginas::MACROS }) mais("janelinha 10/" + std::to_string(q), [q](Paginas& p, Ajustes& a) { p.pagina = q; a.viuAvisoJogos = false; p.janelinha_ = Paginas::JOGOS; });
     mais("onde vale, so um", [](Paginas& p, Ajustes& a) { p.pagina = Paginas::AJUSTES; p.janelinha_ = 2; a.regras.clear(); p.mapa_.perfis.resize(1); });
 
     Ajustes base;
     base.regras = { { L"jogo.exe", base.visual } };
+    base.viuAvisoJogos = true;
     Mapeamento mapa;
     mapa.ligado = true;
     mapa.perfis.resize(2);

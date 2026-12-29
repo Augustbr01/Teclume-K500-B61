@@ -91,6 +91,7 @@ void Paginas::desenhar(ID2D1RenderTarget* rt, float L, float A, const Entrada& e
     r_ = motor_.retrato();
     const Ajustes antes = a_;
     if (!perguntou_ && !janelinha_ && r_.estado == Estado::SemConfirmar && a_.modelo == NAO_PERGUNTADO) { perguntou_ = true; janelinha_ = MODELO; }
+    if (!janelinha_ && deTeclas() && !a_.viuAvisoJogos) janelinha_ = JOGOS;
     rt->Clear(D2D1::ColorF(FUNDO));
 
     const int era = pagina;
@@ -212,7 +213,7 @@ void Paginas::cabecalho(Caixa c) {
         { L"Ajustes", L"Luzes, teclas, som, atalhos, idioma e início com o Windows." },
         { L"Perfis", L"Cada um guarda as luzes, as teclas e as macros. Clique em um para usar; o que você mudar fica nele." },
     };
-    const bool deLuz = pagina <= POR_TECLA, deTecla = pagina >= MUDAR && pagina <= MACROS, parado = deTecla && !mapa_.ligado && temTrocas();
+    const bool deLuz = pagina <= POR_TECLA, deTecla = deTeclas(), parado = deTecla && !mapa_.ligado && temTrocas();
     p_.texto(T[pagina].nome, { c.x, c.y, 400, 30 }, 22, TEXTO, 700);
     const bool semModelo = deLuz && r_.estado == Estado::SemConfirmar;
     if (semModelo) p_.texto(L"O teclado ainda não acende: falta confirmar o modelo. Aqui você só vê a prévia.", { c.x, c.y + 32, c.w, 20 }, 13.5f, 0xFFB13D, 500);
@@ -245,13 +246,14 @@ void Paginas::cabecalho(Caixa c) {
     if (pagina == MUDAR || pagina == PRONTOS)
         if (acao(nome(L"onde"), trf(L"Vale em: {}", perfil_ ? nomePrograma(mapa_.perfis[perfil_].programa) : tr(L"todos os programas")), 0xECAA)) janelinha_ = ONDE;
     if (pagina == AJUSTES && acao(nome(L"idioma"), nomeIdioma(idioma()), 0xE774)) janelinha_ = IDIOMA;
+    if (deTecla && !parado && acao(nome(L"avisoJogos"), L"Jogos online", 0xE7BA)) janelinha_ = JOGOS;
     if ((deTecla || pagina == PROGRAMAS) && !desfazer_.empty() && acao(nome(L"desfazer"), L"Desfazer", 0xE7A7)) desfazer();
 }
 
 // Uma lista por cima da página. Clicar fora ou apertar Esc fecha.
 void Paginas::abrirJanelinha(float L, float A) {
     const bool lista = janelinha_ == LISTA;  // esta abre embaixo do seletor, como um menu
-    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : janelinha_ == NOVO ? 230.f : janelinha_ == APAGAR ? 160.f : janelinha_ == SILENCIO ? 330.f : 460.f);
+    const float w = 440, h = std::min(A - 80, janelinha_ == ONDE ? 420.f : janelinha_ == MODELO ? 322.f : janelinha_ == IDIOMA ? 236.f : janelinha_ == NOVO ? 230.f : janelinha_ == APAGAR ? 160.f : janelinha_ == SILENCIO ? 330.f : janelinha_ == JOGOS ? 356.f : 460.f);
     const Caixa c = lista ? Caixa{ 12, 116, 290, alturaDaLista() } : Caixa{ (L - w) / 2, (A - h) / 2, w, h };
     p_.caixa({ 0, 0, L, A }, 0x000000, 0, lista ? .4f : .62f);
     p_.caixa(c, PAINEL, 16);
@@ -266,6 +268,7 @@ void Paginas::abrirJanelinha(float L, float A) {
     else if (janelinha_ == NOVO) novoPerfil(c);
     else if (janelinha_ == APAGAR) confirmarApagar(c);
     else if (janelinha_ == SILENCIO) quandoTrocar(c);
+    else if (janelinha_ == JOGOS) { a_.viuAvisoJogos = true; avisoJogos(c); }
     else if (lista) listaDePerfis(c);
     else ondeVale(c);
     if (!lista) {

@@ -10,7 +10,7 @@ struct CamadaAtiva { int camada = 0, perfil = 0; bool travada = false, acender =
 class Gancho {
 public:
     using AoMudarCamada = std::function<void(const CamadaAtiva&)>;
-    Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada = nullptr);
+    Gancho(bool instalar, std::function<void(int)> luzes, AoMudarCamada camada, std::function<void(int, bool)> trocada = nullptr, std::function<void(int, bool)> aoVivo = nullptr);
     ~Gancho();
 
     void mudar(const Mapeamento& m);
@@ -21,6 +21,7 @@ public:
     std::vector<Passo> gravados() const { std::scoped_lock t(trava_); return gravados_; }
     bool panico() { return panico_.exchange(false); }
     int camada() const { return camada_; }
+    std::array<bool, N_TECLAS> apertadas() const { std::array<bool, N_TECLAS> a; for (size_t i = 0; i < N_TECLAS; i++) a[i] = apertadas_[i]; return a; }
     bool instalado() const { return instalado_; }
     Executor executor;
 
@@ -28,6 +29,7 @@ public:
     static constexpr ULONG_PTR TESTE = 0x4C555A33;
     std::atomic<bool> emTeste{ false };
     std::vector<int> chegaram;  // código, negativo quando sobe
+    std::atomic<int> vistas{ 0 };  // quantas teclas de teste passaram por aqui
     void perder() { PostThreadMessageW(id_, PERDER, 0, 0); }  // como quando o Windows solta o gancho sem avisar
     static constexpr double RENOVA = 2000;                    // ms
 
@@ -44,6 +46,8 @@ private:
     const bool instalar_;
     AoMudarCamada aoMudarCamada_;
     std::function<void(int, bool)> trocada_;  // o Windows não mostra as teclas trocadas às reações de luz: avisa por aqui
+    std::function<void(int, bool)> aoVivo_;   // cada tecla que desce ou sobe com uma combinação ativa, para a cola na tela
+    std::array<std::atomic<bool>, N_TECLAS> apertadas_{};  // só o que está apertado agora
     mutable std::mutex trava_;
     std::shared_ptr<const Mapeamento> m_;
     std::wstring programa_;

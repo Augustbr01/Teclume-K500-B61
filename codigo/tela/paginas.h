@@ -45,7 +45,7 @@ public:
 
 private:
     struct Mini { Efeitos efeitos; Luzes luzes{}; };
-    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA, LISTA, NOVO, APAGAR, SILENCIO };  // janelinhas
+    enum { SOM = 1, ONDE, MICROFONE, MODELO, IDIOMA, LISTA, NOVO, APAGAR, SILENCIO, JOGOS };  // janelinhas
     void lateral(float altura);
     void cabecalho(Caixa c);
     void abrirJanelinha(float largura, float altura);
@@ -76,6 +76,8 @@ private:
     void qualMicrofone(Caixa c);
     void qualTeclado(Caixa c);
     void qualIdioma(Caixa c);
+    void avisoJogos(Caixa c);
+    bool deTeclas() const { return pagina >= MUDAR && pagina <= MACROS; }
     int acharPerfil(int id) const;
     void recolherPerfil();
     bool gravarPerfis();

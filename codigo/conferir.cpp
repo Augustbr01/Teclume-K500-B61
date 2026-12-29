@@ -84,7 +84,7 @@ int conferir(const wchar_t* relatorio) {
     // Guardar e ler de volta tem que dar exatamente o mesmo.
     Ajustes a = lerAjustes();
     a.visual.modo = LAVA; a.visual.minhas = { 0x123456, 0xFFFFFF, 0 }; a.brilho = 37; a.noite = true; a.dormir = 30; a.fluidez = 60; a.paletaDoModo[FOGO] = 12;
-    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.microfone = L"{0.0.1.00000000}.{exemplo}"; a.modelo = OUTRO_TECLADO; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
+    a.desenho[60] = 0xABCDEF; a.saidaSom = L"{0.0.0.00000000}.{exemplo}"; a.microfone = L"{0.0.1.00000000}.{exemplo}"; a.modelo = OUTRO_TECLADO; a.viuAvisoJogos = true; a.teclas[16] = { DE_MODO + FOGO, 0x00FF00, CRUZ, 3, 0x0000FF }; a.teclas[60] = { PISCA, 0xFFFFFF, SEM_REACAO, 2, 0 }; a.regras = { { L"Programação é ótimo.exe", a.visual }, { L"jogo.exe", Visual{} } };
     salvarAjustes(a);
     if (!(lerAjustes() == a)) erro("os ajustes voltaram diferentes do arquivo");
     a.regras.pop_back();
@@ -250,6 +250,7 @@ int fotografar(const wchar_t* png, int pagina, int modo, const std::vector<std::
     usarIdioma(pediu(L"en") ? INGLES : pediu(L"es") ? ESPANHOL : PORTUGUES);
     Ajustes a;
     a.regras = { { L"jogo.exe", a.visual } };
+    a.viuAvisoJogos = !pediu(L"aviso");
     for (size_t i = 0; i < N_TECLAS; i++) a.desenho[i] = hsv(TECLAS[i].x0 / 640, .85f, 1);
     escolherModo(a, std::clamp(modo, 0, N_MODOS - 1));
     Motor m(a, pergunta);
@@ -311,20 +312,22 @@ int fotografarCola(const wchar_t* png, int qual) {
     rt->Clear(D2D1::ColorF(0xDDE3EA));
     p.caixa({ 0, 400, L, A }, 0x243B55);
     float y = 20;
-    const auto por = [&](float x, int tamanho, int perfil, int camada, Vez::Mostra como) {
+    Toques dedos;
+    { std::array<bool, N_TECLAS> a{}; for (int k : { 28, 22, 31 }) a[k] = true; dedos.comecar(a, true, 0); }
+    const auto por = [&](float x, int tamanho, int perfil, int camada, Vez::Mostra como, const Toques& toques = {}) {
         m.colaTamanho = tamanho;
         const D2D1_SIZE_F t = Cola::tamanho(p, m, perfil, camada, como);
         rt->SetTransform(D2D1::Matrix3x2F::Translation(x, y));
-        Cola::desenhar(p, t, m, perfil, camada, como);
+        Cola::desenhar(p, t, m, perfil, camada, como, toques);
         rt->SetTransform(D2D1::Matrix3x2F::Identity());
         return t.height;
     };
-    por(20, 0, 0, 1, Vez::TECLADO);
+    por(20, 0, 0, 1, Vez::TECLADO, dedos);
     por(580, 1, 0, 2, Vez::TECLADO);
     y += 260;
     por(20, 0, 1, 2, Vez::AVISO);
     y = 440;
-    por(20, 2, 1, 1, Vez::TECLADO);
+    por(20, 2, 1, 1, Vez::TECLADO, dedos);
     y += 360;
     por(20, 1, 1, 2, Vez::TECLADO);
     if (FAILED(rt->EndDraw())) return 1;

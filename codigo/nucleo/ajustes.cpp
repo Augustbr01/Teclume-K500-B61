@@ -141,6 +141,7 @@ Ajustes lerAjustes() {
     a.noite = num(L"noite", a.noite, 0, 1);
     a.brilhoNoite = num(L"brilhoNoite", a.brilhoNoite, 0, 100);
     a.idioma = num(L"idioma", a.idioma, IDIOMA_AUTO, N_IDIOMAS - 1);
+    a.viuAvisoJogos = num(L"avisoJogos", a.viuAvisoJogos, 0, 1);
     a.saidaSom = texto(L"luzes", L"saida");
     a.microfone = texto(L"luzes", L"microfone");
     a.perfil = num(L"perfil", 0, 0, 1000000);
@@ -154,7 +155,7 @@ void salvarAjustes(const Ajustes& a) {
     num(L"perfil", a.perfil);
     for (const auto& [k, v] : escreverLuzes(a)) por(k, v);
     num(L"modelo", a.modelo); num(L"fluidez", a.fluidez); num(L"bloqueado", a.apagarBloqueado);
-    num(L"dormir", a.dormir); num(L"noite", a.noite); num(L"brilhoNoite", a.brilhoNoite); num(L"idioma", a.idioma);
+    num(L"dormir", a.dormir); num(L"noite", a.noite); num(L"brilhoNoite", a.brilhoNoite); num(L"idioma", a.idioma); num(L"avisoJogos", a.viuAvisoJogos);
     por(L"saida", a.saidaSom);
     por(L"microfone", a.microfone);
     t += L"[programas]\r\n";

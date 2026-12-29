@@ -67,6 +67,7 @@ struct Ajustes {
     int dormir = 10;                    // minutos parado; 0 = nunca
     bool noite = false;                 // das 23h às 7h
     int brilhoNoite = 30;
+    bool viuAvisoJogos = false;         // o aviso sobre banimentos, na primeira vez em uma página de teclas
     int idioma = 0;                     // 0 = o do Windows; os outros em idioma.h
     int perfil = 0;                     // de qual perfil são as luzes daqui; 0 = arquivo de antes dos perfis
     bool operator==(const Ajustes&) const = default;

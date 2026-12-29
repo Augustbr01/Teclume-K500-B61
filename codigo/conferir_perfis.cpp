@@ -118,7 +118,7 @@ int conferirPerfis(const wchar_t* relatorio) {
     Ajustes antigoA;
     Mapeamento antigoM;
     qualquerLuz(antigoA); quaisquerTeclas(antigoM);
-    antigoA.idioma = ESPANHOL; antigoA.saidaSom = L"{caixa}"; antigoA.microfone = L"{mic}"; antigoA.modelo = E_K500; antigoA.dormir = 30; antigoA.fluidez = 60;
+    antigoA.idioma = ESPANHOL; antigoA.saidaSom = L"{caixa}"; antigoA.microfone = L"{mic}"; antigoA.modelo = E_K500; antigoA.dormir = 30; antigoA.fluidez = 60; antigoA.viuAvisoJogos = true;
     antigoM.prazo = 333; antigoM.cola = false; antigoM.colaTamanho = 2;
     salvarAjustes(antigoA);
     guardarMapa(antigoM);
@@ -138,7 +138,7 @@ int conferirPerfis(const wchar_t* relatorio) {
         x.p.usarPerfil(2);
         certo("e o segundo guardou o que mudou", luzesIguais(x.motor.ajustes(), b) && teclasIguais(x.p.mapa(), bm));
         const Ajustes g = x.motor.ajustes(); const Mapeamento& gm = x.p.mapa();
-        certo("os ajustes gerais valem para todos", g.idioma == ESPANHOL && g.saidaSom == L"{caixa}" && g.microfone == L"{mic}" && g.modelo == E_K500 && g.dormir == 30 && g.fluidez == 60 && gm.prazo == 333 && !gm.cola && gm.colaTamanho == 2);
+        certo("os ajustes gerais valem para todos", g.idioma == ESPANHOL && g.saidaSom == L"{caixa}" && g.microfone == L"{mic}" && g.modelo == E_K500 && g.dormir == 30 && g.fluidez == 60 && g.viuAvisoJogos && gm.prazo == 333 && !gm.cola && gm.colaTamanho == 2);
         x.p.criarPerfil(false);
         const Ajustes z = x.motor.ajustes();
         certo("do zero: luzes de fabrica e teclas normais", z.visual == Visual{} && z.ligado && z.regras.empty() && !x.p.temTrocas() && x.p.mapa().macros.empty() && z.saidaSom == L"{caixa}");

@@ -30,7 +30,7 @@ Luzes e teclas para o teclado **Machenike K500-B61**. Um programa grátis para W
 - Funções diferentes para tocar, segurar ou dar dois toques
 - Atalhos, textos prontos, macros, abrir sites e programas
 - Volume de um programa só e botão de microfone
-- Uma cola na tela, que mostra o que cada tecla faz enquanto a combinação está ativa
+- Uma cola na tela, que mostra o que cada tecla faz enquanto a combinação está ativa e acende, ao vivo, as que você aperta
 
 **Perfis**
 - Até 8 perfis, cada um com o próprio efeito, luz de cada tecla, trocas de tecla e macros
@@ -62,7 +62,7 @@ As trocas de tecla começam desligadas. Fechar a janela deixa o programa perto d
 - **Emergência:** aperte Esc cinco vezes seguidas e todas as trocas de tecla desligam.
 - **A tecla FN não pode ser trocada**, porque o teclado não avisa o Windows quando ela é apertada.
 - **Efeito sem som:** em **Efeitos**, abra **Sem som** e escolha. O botão com o tempo de espera define o que conta como som: uma saída, só o aplicativo do Spotify ou qualquer programa. Se a troca nunca acontecer com "Uma saída", outro programa pode estar tocando nela; use "Só o Spotify".
-- **Jogos online:** macros e trocas de tecla podem ser proibidas. Confira as regras antes.
+- **Jogos online: risco de banimento.** Alguns proíbem macros, repetição rápida e até troca de teclas, e o anti-cheat pode perceber o programa. Confira as regras antes. Em **Por programa** dá para desligar as trocas só em um jogo; para não arriscar, saia do Teclume antes de jogar.
 - **Microfone:** o botão corta o microfone no Windows, para todos os programas. No modo "Segurar para falar", ele continua mudo depois de fechar o programa.
 - **Textos prontos** ficam salvos sem proteção em `teclas.txt` e `perfis.txt`. Não guarde senhas neles.
 
